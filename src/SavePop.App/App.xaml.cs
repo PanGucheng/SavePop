@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Windows;
 using SavePop.Adapters.Input;
 using SavePop.Adapters.Office;
@@ -56,11 +57,6 @@ public partial class App : System.Windows.Application
             IsEnabled = _settings.PopupEnabled
         };
 
-        _popupWindow = new CopyPopupWindow();
-        _popupWindow.SetDisplayDurationSeconds(_settings.DisplayDurationSeconds);
-        _popupWindow.CopyRequested += OnPopupCopyRequestedAsync;
-        _popupWindow.PopupHidden += () => _coordinator?.NotifyPopupHidden();
-
         _coordinator.PopupReady += OnCoordinatorPopupReady;
         _coordinator.PopupDismissRequested += OnCoordinatorPopupDismissRequested;
 
@@ -78,13 +74,33 @@ public partial class App : System.Windows.Application
         _trayController.AutoStartChanged += OnAutoStartChanged;
         _trayController.AboutRequested += OnAboutRequested;
         _trayController.ExitRequested += () => Shutdown(0);
+
+        // Trim one-time startup decompression/init pages from the working set once idle
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(1200);
+            TrimWorkingSet();
+        });
+    }
+
+    private CopyPopupWindow EnsurePopupWindow()
+    {
+        if (_popupWindow is null)
+        {
+            _popupWindow = new CopyPopupWindow();
+            _popupWindow.SetDisplayDurationSeconds(_settings.DisplayDurationSeconds);
+            _popupWindow.CopyRequested += OnPopupCopyRequestedAsync;
+            _popupWindow.PopupHidden += () => _coordinator?.NotifyPopupHidden();
+        }
+
+        return _popupWindow;
     }
 
     private void OnCoordinatorPopupReady(PopupTarget target)
     {
         Dispatcher.BeginInvoke(() =>
         {
-            _popupWindow?.ShowForTarget(target);
+            EnsurePopupWindow().ShowForTarget(target);
         });
     }
 
@@ -184,4 +200,23 @@ public partial class App : System.Windows.Application
 
         base.OnExit(e);
     }
+
+    private static void TrimWorkingSet()
+    {
+        try
+        {
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, blocking: false);
+            _ = SetProcessWorkingSetSize(GetCurrentProcess(), -1, -1);
+        }
+        catch
+        {
+            // Ignore best-effort trim
+        }
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern nint GetCurrentProcess();
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool SetProcessWorkingSetSize(nint hProcess, nint dwMinimumWorkingSetSize, nint dwMaximumWorkingSetSize);
 }
