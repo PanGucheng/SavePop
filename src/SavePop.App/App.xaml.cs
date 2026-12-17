@@ -44,7 +44,9 @@ public partial class App : System.Windows.Application
 
         IDocumentAdapter[] adapters =
         [
-            new WordDocumentAdapter()
+            new WordDocumentAdapter(),
+            new ExcelDocumentAdapter(),
+            new PowerPointDocumentAdapter()
         ];
 
         _queryService = new OfficeDocumentQueryService(adapters);
