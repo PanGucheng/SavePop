@@ -44,19 +44,19 @@ jobs:
           $hash = (Get-FileHash -Path $exe -Algorithm SHA256).Hash
           $sizeKB = [math]::Round((Get-Item $exe).Length / 1KB, 1)
 
-          $notes = @"
-          ## SavePop $tag
-
-          Built transparently from public source via GitHub Actions (\`windows-latest\`).
-
-          ### Download & Verification / 下载与校验
-          - **File / 文件**: \`SavePop.exe\` (Windows 11 / 10 x64, .NET Framework 4.8 single-file, **~$sizeKB KB**, no runtime install required)
-          - **SHA-256**: \`$hash\`
-
-          See [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md) for full release notes.
-          "@
+          $lines = @(
+            "## SavePop $tag",
+            "",
+            "Built transparently from public source via GitHub Actions (``windows-latest``).",
+            "",
+            "### Download & Verification / 下载与校验",
+            "- **File / 文件**: ``SavePop.exe`` (Windows 11 / 10 x64, .NET Framework 4.8 single-file, **~$sizeKB KB**, no runtime install required)",
+            "- **SHA-256**: ``$hash``",
+            "",
+            "See [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/main/CHANGELOG.md) for full release notes."
+          )
 
           $notesFile = "release-notes.md"
-          $notes | Set-Content -Path $notesFile -Encoding UTF8
+          $lines -join "`n" | Set-Content -Path $notesFile -Encoding UTF8
 
           gh release create $tag "$exe#SavePop.exe" --title "SavePop $tag" --notes-file $notesFile --latest
