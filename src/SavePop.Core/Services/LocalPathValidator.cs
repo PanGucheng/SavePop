@@ -1,0 +1,173 @@
+namespace SavePop.Core.Services;
+
+public enum LocalFileCheckStatus
+{
+    Readable = 0,
+    InvalidPath = 1,
+    NotFound = 2,
+    Unreadable = 3
+}
+
+public sealed record LocalFileCheckResult(
+    LocalFileCheckStatus Status,
+    string? NormalizedPath = null,
+    long FileLength = 0,
+    DateTime LastWriteTimeUtc = default,
+    string? ErrorMessage = null)
+{
+    public bool IsReadable => Status == LocalFileCheckStatus.Readable;
+}
+
+public static class LocalPathValidator
+{
+    private static readonly string[] DisallowedUriPrefixes =
+    [
+        "http://",
+        "https://",
+        "ftp://",
+        "ftps://",
+        "dav:",
+        "file://",
+        "ms-word:",
+        "ms-excel:",
+        "ms-powerpoint:",
+        "onedrive:"
+    ];
+
+    public static bool IsValidLocalFilePath(string? fullName, string? directoryPath)
+    {
+        if (string.IsNullOrWhiteSpace(fullName) || string.IsNullOrWhiteSpace(directoryPath))
+        {
+            return false;
+        }
+
+        string trimmedFull = fullName.Trim();
+        string trimmedDir = directoryPath.Trim();
+
+        foreach (string prefix in DisallowedUriPrefixes)
+        {
+            if (trimmedFull.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ||
+                trimmedDir.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        // Reject URI-like paths containing "://"
+        if (trimmedFull.Contains("://", StringComparison.Ordinal) ||
+            trimmedDir.Contains("://", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (!Path.IsPathFullyQualified(trimmedFull))
+        {
+            return false;
+        }
+
+        // Must be either drive-rooted (C:\...) or UNC (\\server\share\...)
+        bool isDriveRooted = trimmedFull.Length >= 3 &&
+                             char.IsLetter(trimmedFull[0]) &&
+                             trimmedFull[1] == ':' &&
+                             (trimmedFull[2] == '\\' || trimmedFull[2] == '/');
+
+        bool isUnc = trimmedFull.StartsWith(@"\\", StringComparison.Ordinal) &&
+                     trimmedFull.Length > 4;
+
+        if (!isDriveRooted && !isUnc)
+        {
+            return false;
+        }
+
+        try
+        {
+            _ = Path.GetFullPath(trimmedFull);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static string? TryNormalizePath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            return Path.GetFullPath(path.Trim());
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static LocalFileCheckResult CheckFileReadable(string? filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return new LocalFileCheckResult(LocalFileCheckStatus.InvalidPath, ErrorMessage: "文件路径为空");
+        }
+
+        string? normalized = TryNormalizePath(filePath);
+        if (normalized is null || !IsValidLocalFilePath(normalized, Path.GetDirectoryName(normalized)))
+        {
+            return new LocalFileCheckResult(LocalFileCheckStatus.InvalidPath, ErrorMessage: "不是有效的本地文件路径");
+        }
+
+        if (!File.Exists(normalized))
+        {
+            return new LocalFileCheckResult(LocalFileCheckStatus.NotFound, normalized, ErrorMessage: "文件不存在");
+        }
+
+        try
+        {
+            using var stream = new FileStream(
+                normalized,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+
+            var info = new FileInfo(normalized);
+            return new LocalFileCheckResult(
+                LocalFileCheckStatus.Readable,
+                normalized,
+                info.Length,
+                info.LastWriteTimeUtc);
+        }
+        catch (FileNotFoundException ex)
+        {
+            return new LocalFileCheckResult(LocalFileCheckStatus.NotFound, normalized, ErrorMessage: ex.Message);
+        }
+        catch (DirectoryNotFoundException ex)
+        {
+            return new LocalFileCheckResult(LocalFileCheckStatus.NotFound, normalized, ErrorMessage: ex.Message);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new LocalFileCheckResult(LocalFileCheckStatus.Unreadable, normalized, ErrorMessage: ex.Message);
+        }
+    }
+
+    public static bool PathsEqual(string? pathA, string? pathB)
+    {
+        if (string.IsNullOrWhiteSpace(pathA) || string.IsNullOrWhiteSpace(pathB))
+        {
+            return false;
+        }
+
+        string? normA = TryNormalizePath(pathA);
+        string? normB = TryNormalizePath(pathB);
+        if (normA is null || normB is null)
+        {
+            return false;
+        }
+
+        return string.Equals(normA, normB, StringComparison.OrdinalIgnoreCase);
+    }
+}
