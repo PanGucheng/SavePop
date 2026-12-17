@@ -184,10 +184,39 @@ public sealed class TrayIconController : IDisposable
 
     private static nint LoadApplicationTrayIcon(nint hInstance)
     {
-        int cx = GetSystemMetrics(SM_CXSMICON);
-        int cy = GetSystemMetrics(SM_CYSMICON);
+        int cx = 0;
+        int cy = 0;
+        try
+        {
+            uint dpi = GetDpiForSystem();
+            if (dpi > 0)
+            {
+                cx = GetSystemMetricsForDpi(SM_CXSMICON, dpi);
+                cy = GetSystemMetricsForDpi(SM_CYSMICON, dpi);
+            }
+        }
+        catch
+        {
+            // Fall back to standard GetSystemMetrics on older Windows
+        }
+
+        if (cx <= 0) cx = GetSystemMetrics(SM_CXSMICON);
+        if (cy <= 0) cy = GetSystemMetrics(SM_CYSMICON);
         if (cx <= 0) cx = 16;
         if (cy <= 0) cy = 16;
+
+        // Prefer LoadIconWithScaleDown (comctl32.dll) for exact DPI match & high-quality bicubic scaling
+        try
+        {
+            if (LoadIconWithScaleDown(hInstance, IDI_APPLICATION, cx, cy, out nint scaledIcon) == 0 && scaledIcon != 0)
+            {
+                return scaledIcon;
+            }
+        }
+        catch
+        {
+            // Fallback below
+        }
 
         // C# embeds <ApplicationIcon> at resource ID 32512 (IDI_APPLICATION) inside the EXE
         nint icon = LoadImageW(hInstance, IDI_APPLICATION, IMAGE_ICON, cx, cy, LR_DEFAULTCOLOR);
@@ -504,7 +533,16 @@ public sealed class TrayIconController : IDisposable
     private static extern uint RegisterWindowMessageW(string lpString);
 
     [DllImport("user32.dll")]
+    private static extern uint GetDpiForSystem();
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetricsForDpi(int nIndex, uint dpi);
+
+    [DllImport("user32.dll")]
     private static extern int GetSystemMetrics(int nIndex);
+
+    [DllImport("comctl32.dll", SetLastError = true)]
+    private static extern int LoadIconWithScaleDown(nint hinst, nint pszName, int cx, int cy, out nint phico);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern nint LoadImageW(nint hInst, nint name, uint type, int cx, int cy, uint fuLoad);

@@ -1,56 +1,102 @@
 Add-Type -AssemblyName System.Drawing
 
+function Add-RoundedRectPath([System.Drawing.Drawing2D.GraphicsPath]$path, [float]$x, [float]$y, [float]$w, [float]$h, [float]$r) {
+    $d = [Math]::Min($r * 2.0, [Math]::Min($w, $h))
+    if ($d -le 0.5) {
+        $path.AddRectangle([System.Drawing.RectangleF]::new($x, $y, $w, $h))
+        return
+    }
+    $path.AddArc($x, $y, $d, $d, 180, 90)
+    $path.AddArc($x + $w - $d, $y, $d, $d, 270, 90)
+    $path.AddArc($x + $w - $d, $y + $h - $d, $d, $d, 0, 90)
+    $path.AddArc($x, $y + $h - $d, $d, $d, 90, 90)
+    $path.CloseFigure()
+}
+
 function New-IconBitmap([int]$size) {
     $bmp = New-Object System.Drawing.Bitmap($size, $size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
     $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+    $g.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
     $g.Clear([System.Drawing.Color]::Transparent)
 
-    $pad = [float]($size * 0.08)
-    $w = [float]($size - 2 * $pad)
-    $r = [float]($size * 0.24)
+    # Small margin so the badge looks full and crisp in taskbar tray & File Explorer
+    $pad = if ($size -le 24) { [float]0.5 } else { [float][Math]::Round($size * 0.04) }
+    $w = [float]($size - 2.0 * $pad)
+    $r = [float]($w * 0.24)
 
-    # Rounded background badge (modern blue)
     $bgPath = New-Object System.Drawing.Drawing2D.GraphicsPath
-    $bgPath.AddArc($pad, $pad, $r * 2, $r * 2, 180, 90)
-    $bgPath.AddArc($pad + $w - $r * 2, $pad, $r * 2, $r * 2, 270, 90)
-    $bgPath.AddArc($pad + $w - $r * 2, $pad + $w - $r * 2, $r * 2, $r * 2, 0, 90)
-    $bgPath.AddArc($pad, $pad + $w - $r * 2, $r * 2, $r * 2, 90, 90)
-    $bgPath.CloseFigure()
+    Add-RoundedRectPath $bgPath $pad $pad $w $w $r
 
     $p1 = [System.Drawing.PointF]::new($pad, $pad)
     $p2 = [System.Drawing.PointF]::new($pad + $w, $pad + $w)
-    $c1 = [System.Drawing.Color]::FromArgb(255, 37, 99, 235)
-    $c2 = [System.Drawing.Color]::FromArgb(255, 29, 78, 216)
+    $c1 = [System.Drawing.Color]::FromArgb(255, 37, 99, 235)   # #2563EB
+    $c2 = [System.Drawing.Color]::FromArgb(255, 29, 78, 216)   # #1D4ED8
     $brush = [System.Drawing.Drawing2D.LinearGradientBrush]::new($p1, $p2, $c1, $c2)
     $g.FillPath($brush, $bgPath)
 
-    # Overlapping copy-sheet glyphs (white)
-    $stroke = [Math]::Max(1.2, $size * 0.075)
-    $penBack = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(200, 255, 255, 255), $stroke)
+    # Pixel-snapped crisp stroke & copy-sheets geometry matching AboutWindow icon
+    $stroke = switch ($size) {
+        16 { [float]1.45 }
+        20 { [float]1.7 }
+        24 { [float]2.0 }
+        32 { [float]2.5 }
+        40 { [float]3.0 }
+        default { [float][Math]::Max(2.0, $size * 0.075) }
+    }
+
+    # Snap coordinates to clean pixel centers at small sizes to prevent gray blur
+    function Snap([double]$v) {
+        if ($size -le 40) { return [float]([Math]::Round($v * 2.0) / 2.0) }
+        return [float]$v
+    }
+
+    # Front sheet (lower-left)
+    $fx = Snap ($pad + $w * 0.22)
+    $fy = Snap ($pad + $w * 0.36)
+    $fw = Snap ($w * 0.42)
+    $fh = Snap ($w * 0.44)
+    $fr = [float][Math]::Max(1.0, $w * 0.08)
+
+    # Back sheet L-arm (upper-right, clean non-overlapping corner)
+    $bx1 = Snap ($pad + $w * 0.37)
+    $by1 = Snap ($pad + $w * 0.21)
+    $bx2 = Snap ($pad + $w * 0.78)
+    $by2 = Snap ($pad + $w * 0.64)
+    $br  = [float][Math]::Max(1.0, $w * 0.08)
+
+    $penBack = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(225, 255, 255, 255), $stroke)
+    $penBack.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
+    $penBack.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
     $penBack.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
 
-    $backX = [float]($size * 0.27)
-    $backY = [float]($size * 0.24)
-    $sheetW = [float]($size * 0.34)
-    $sheetH = [float]($size * 0.40)
-    $g.DrawRectangle($penBack, $backX, $backY, $sheetW, $sheetH)
+    $backPath = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $bd = [Math]::Min($br * 2.0, [Math]::Min($bx2 - $bx1, $by2 - $by1))
+    $backPath.AddLine($bx1, $by1, $bx2 - $br, $by1)
+    $backPath.AddArc($bx2 - $bd, $by1, $bd, $bd, 270, 90)
+    $backPath.AddLine($bx2, $by1 + $br, $bx2, $by2)
+    $g.DrawPath($penBack, $backPath)
 
-    $frontX = [float]($size * 0.39)
-    $frontY = [float]($size * 0.36)
-    $frontBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
-    $g.FillRectangle($frontBrush, $frontX, $frontY, $sheetW, $sheetH)
+    $penFront = New-Object System.Drawing.Pen([System.Drawing.Color]::White, $stroke)
+    $penFront.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
 
-    $g.Dispose()
-    $brush.Dispose()
+    $frontPath = New-Object System.Drawing.Drawing2D.GraphicsPath
+    Add-RoundedRectPath $frontPath $fx $fy $fw $fh $fr
+    $g.DrawPath($penFront, $frontPath)
+
+    $frontPath.Dispose()
+    $backPath.Dispose()
+    $penFront.Dispose()
     $penBack.Dispose()
-    $frontBrush.Dispose()
+    $brush.Dispose()
     $bgPath.Dispose()
+    $g.Dispose()
     return $bmp
 }
 
-$sizes = @(16, 32, 48, 256)
+# Full Windows 11 multi-DPI icon set (covers 100%, 125%, 150%, 175%, 200% taskbar/tray & Explorer views)
+$sizes = @(16, 20, 24, 32, 40, 48, 64, 128, 256)
 $pngStreams = @()
 foreach ($s in $sizes) {
     $bmp = New-IconBitmap $s
@@ -92,4 +138,4 @@ foreach ($entry in $pngStreams) {
 
 $bw.Dispose()
 $fs.Dispose()
-Write-Output "Generated icon: $outPath"
+Write-Output ("Generated sharp 9-size icon: {0} ({1} bytes)" -f $outPath, (Get-Item $outPath).Length)
