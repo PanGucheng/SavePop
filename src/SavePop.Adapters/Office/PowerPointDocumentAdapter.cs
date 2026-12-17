@@ -8,27 +8,40 @@ namespace SavePop.Adapters.Office;
 
 public sealed class PowerPointDocumentAdapter : IDocumentAdapter
 {
+    private static readonly HashSet<string> SupportedTopClasses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "PPTFrameClass",
+        "PP12FrameClass",
+        "PP11FrameClass",
+        "PP10FrameClass"
+    };
+
     public OfficeAppKind AppKind => OfficeAppKind.PowerPoint;
 
     public bool CanHandleWindow(nint topLevelHwnd, string windowClassName)
     {
-        return string.Equals(windowClassName, "PPTFrameClass", StringComparison.OrdinalIgnoreCase);
+        return SupportedTopClasses.Contains(windowClassName);
     }
 
     public DocumentQueryResult TryQueryDocument(nint topLevelHwnd)
     {
         if (!Win32WindowHelper.IsWindowAlive(topLevelHwnd))
         {
-            return DocumentQueryResult.NoDocument("PowerPoint 窗口已关闭");
+            return DocumentQueryResult.NoDocument("PowerPoint / WPS 演示窗口已关闭");
         }
 
-        // PowerPoint 2013+/2021 exposes DocumentWindow OBJID_NATIVEOM on mdiClass;
-        // older versions used paneClassDC. Check both (visible first).
+        string topClass = Win32WindowHelper.GetWindowClassName(topLevelHwnd);
+        bool isWps = !string.Equals(topClass, "PPTFrameClass", StringComparison.OrdinalIgnoreCase) ||
+                     Win32WindowHelper.IsWpsProcess(topLevelHwnd);
+        OfficeAppKind resolvedKind = isWps ? OfficeAppKind.WpsPresentation : OfficeAppKind.PowerPoint;
+
+        // PowerPoint 2013+/2021 and WPS Presentation expose DocumentWindow OBJID_NATIVEOM on mdiClass;
+        // older versions used paneClassDC. Check both (visible first, preserving Z-order).
         List<nint> candidateWindows = Win32WindowHelper.FindChildWindowsByClass(topLevelHwnd, "mdiClass");
         candidateWindows.AddRange(Win32WindowHelper.FindChildWindowsByClass(topLevelHwnd, "paneClassDC"));
         if (candidateWindows.Count == 0)
         {
-            return DocumentQueryResult.ComBusy("未找到 PowerPoint 演示视图 (mdiClass / paneClassDC)");
+            return DocumentQueryResult.ComBusy("未找到演示视图 (mdiClass / paneClassDC)");
         }
 
         bool sawBusy = false;
@@ -36,86 +49,100 @@ public sealed class PowerPointDocumentAdapter : IDocumentAdapter
 
         foreach (nint paneHwnd in candidateWindows)
         {
-            object? nativeObj = null;
-            object? parentObj = null;
-            object? presObj = null;
-
-            try
+            DocumentQueryResult paneResult = TryQueryPresentationPane(topLevelHwnd, paneHwnd, resolvedKind);
+            if (paneResult.Status == DocumentQueryStatus.Ok)
             {
-                if (!Win32WindowHelper.TryGetNativeObjectModel(paneHwnd, out nativeObj, out int hr) || nativeObj is null)
-                {
-                    if (hr is ComHelper.RPC_E_CALL_REJECTED or ComHelper.RPC_E_SERVERCALL_RETRYLATER or ComHelper.VBA_E_IGNORE)
-                    {
-                        sawBusy = true;
-                    }
-                    else
-                    {
-                        lastError = $"AccessibleObjectFromWindow(paneClassDC) HRESULT=0x{hr:X8}";
-                    }
-
-                    continue;
-                }
-
-                presObj = TryGetPresentation(nativeObj, out parentObj);
-                if (presObj is null)
-                {
-                    continue;
-                }
-
-                string name = ComHelper.GetStringProperty(presObj, "Name");
-                string dirPath = ComHelper.GetStringProperty(presObj, "Path");
-                string fullName = ComHelper.GetStringProperty(presObj, "FullName");
-                bool isSaved = ComHelper.GetBoolProperty(presObj, "Saved");
-                bool isReadOnly = ComHelper.GetBoolProperty(presObj, "ReadOnly");
-
-                bool isLocal = LocalPathValidator.IsValidLocalFilePath(fullName, dirPath);
-                string normalizedFullName = isLocal ? (LocalPathValidator.TryNormalizePath(fullName) ?? fullName) : fullName;
-                string identity = WordDocumentAdapter.BuildDocumentIdentity(
-                    OfficeAppKind.PowerPoint,
-                    topLevelHwnd,
-                    isLocal,
-                    normalizedFullName,
-                    name);
-
-                var snapshot = new DocumentSnapshot(
-                    AppKind: OfficeAppKind.PowerPoint,
-                    TopLevelWindowHandle: topLevelHwnd,
-                    DocumentIdentity: identity,
-                    Name: name,
-                    DirectoryPath: dirPath,
-                    FullName: normalizedFullName,
-                    IsSaved: isSaved,
-                    IsBackgroundSaving: false,
-                    IsLocalFile: isLocal,
-                    IsReadOnly: isReadOnly,
-                    CapturedAtUtc: DateTimeOffset.UtcNow);
-
-                return DocumentQueryResult.Ok(snapshot);
+                return paneResult;
             }
-            catch (Exception ex) when (ComHelper.IsComBusy(ex))
+
+            if (paneResult.Status == DocumentQueryStatus.ComBusy)
             {
                 sawBusy = true;
             }
-            catch (Exception ex)
+            else if (paneResult.ErrorMessage is not null)
             {
-                lastError = ex.Message;
-            }
-            finally
-            {
-                ComHelper.SafeReleaseComObject(presObj);
-                ComHelper.SafeReleaseComObject(parentObj);
-                ComHelper.SafeReleaseComObject(nativeObj);
+                lastError = paneResult.ErrorMessage;
             }
         }
 
         if (sawBusy)
         {
-            return DocumentQueryResult.ComBusy("PowerPoint COM 忙");
+            return DocumentQueryResult.ComBusy("PowerPoint / WPS 演示 COM 忙");
         }
 
         return lastError is not null
             ? DocumentQueryResult.Error(lastError)
-            : DocumentQueryResult.NoDocument("未解析到 PowerPoint 演示文稿");
+            : DocumentQueryResult.NoDocument("未解析到演示文稿");
+    }
+
+    internal static DocumentQueryResult TryQueryPresentationPane(nint topLevelHwnd, nint paneHwnd, OfficeAppKind appKind)
+    {
+        object? nativeObj = null;
+        object? parentObj = null;
+        object? presObj = null;
+
+        try
+        {
+            if (!Win32WindowHelper.TryGetNativeObjectModel(paneHwnd, out nativeObj, out int hr) || nativeObj is null)
+            {
+                if (hr is ComHelper.RPC_E_CALL_REJECTED or ComHelper.RPC_E_SERVERCALL_RETRYLATER or ComHelper.VBA_E_IGNORE)
+                {
+                    return DocumentQueryResult.ComBusy("COM 忙");
+                }
+
+                return DocumentQueryResult.Error($"AccessibleObjectFromWindow(mdiClass/paneClassDC) HRESULT=0x{hr:X8}");
+            }
+
+            presObj = TryGetPresentation(nativeObj, out parentObj);
+            if (presObj is null)
+            {
+                return DocumentQueryResult.NoDocument();
+            }
+
+            string name = ComHelper.GetStringProperty(presObj, "Name");
+            string dirPath = ComHelper.GetStringProperty(presObj, "Path");
+            string fullName = ComHelper.GetStringProperty(presObj, "FullName");
+            bool isSaved = ComHelper.GetBoolProperty(presObj, "Saved");
+            bool isReadOnly = ComHelper.GetBoolProperty(presObj, "ReadOnly");
+
+            bool isLocal = LocalPathValidator.IsValidLocalFilePath(fullName, dirPath);
+            string normalizedFullName = isLocal ? (LocalPathValidator.TryNormalizePath(fullName) ?? fullName) : fullName;
+            string identity = WordDocumentAdapter.BuildDocumentIdentity(
+                appKind,
+                topLevelHwnd,
+                isLocal,
+                normalizedFullName,
+                name);
+
+            var snapshot = new DocumentSnapshot(
+                AppKind: appKind,
+                TopLevelWindowHandle: topLevelHwnd,
+                DocumentIdentity: identity,
+                Name: name,
+                DirectoryPath: dirPath,
+                FullName: normalizedFullName,
+                IsSaved: isSaved,
+                IsBackgroundSaving: false,
+                IsLocalFile: isLocal,
+                IsReadOnly: isReadOnly,
+                CapturedAtUtc: DateTimeOffset.UtcNow);
+
+            return DocumentQueryResult.Ok(snapshot);
+        }
+        catch (Exception ex) when (ComHelper.IsComBusy(ex))
+        {
+            return DocumentQueryResult.ComBusy("COM 忙");
+        }
+        catch (Exception ex)
+        {
+            return DocumentQueryResult.Error(ex.Message);
+        }
+        finally
+        {
+            ComHelper.SafeReleaseComObject(presObj);
+            ComHelper.SafeReleaseComObject(parentObj);
+            ComHelper.SafeReleaseComObject(nativeObj);
+        }
     }
 
     private static object? TryGetPresentation(object nativeObj, out object? parentObj)
@@ -132,7 +159,7 @@ public sealed class PowerPointDocumentAdapter : IDocumentAdapter
         }
         catch (Exception ex) when (!ComHelper.IsComBusy(ex))
         {
-            // Fall through to try Parent.Presentation (e.g., Pane -> DocumentWindow -> Presentation)
+            // Fall through to try Parent.Presentation
         }
 
         parentObj = ComHelper.GetProperty(nativeObj, "Parent");

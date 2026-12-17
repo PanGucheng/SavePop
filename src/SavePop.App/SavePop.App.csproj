@@ -12,7 +12,7 @@
     <RootNamespace>SavePop.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\..\assets\savepop.ico</ApplicationIcon>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Product>SavePop</Product>
     <Description>Office Ctrl+S 保存后一键复制文件的轻量级桌面工具</Description>
     <PublishTrimmed>false</PublishTrimmed>

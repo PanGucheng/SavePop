@@ -19,14 +19,17 @@ public sealed class WordDocumentAdapter : IDocumentAdapter
     {
         if (!Win32WindowHelper.IsWindowAlive(topLevelHwnd))
         {
-            return DocumentQueryResult.NoDocument("Word 窗口已关闭");
+            return DocumentQueryResult.NoDocument("Word / WPS 文字窗口已关闭");
         }
+
+        OfficeAppKind resolvedKind = Win32WindowHelper.IsWpsProcess(topLevelHwnd)
+            ? OfficeAppKind.WpsWriter
+            : OfficeAppKind.Word;
 
         List<nint> wwgWindows = Win32WindowHelper.FindChildWindowsByClass(topLevelHwnd, "_WwG");
         if (wwgWindows.Count == 0)
         {
-            // May happen transiently when Backstage / modal view hides document pane
-            return DocumentQueryResult.ComBusy("未找到 Word 文档视图 (_WwG)");
+            return DocumentQueryResult.ComBusy("未找到文档视图 (_WwG)");
         }
 
         bool sawBusy = false;
@@ -34,96 +37,110 @@ public sealed class WordDocumentAdapter : IDocumentAdapter
 
         foreach (nint wwgHwnd in wwgWindows)
         {
-            object? windowObj = null;
-            object? docObj = null;
-            object? appObj = null;
-
-            try
+            DocumentQueryResult paneResult = TryQueryWordPane(topLevelHwnd, wwgHwnd, resolvedKind);
+            if (paneResult.Status == DocumentQueryStatus.Ok)
             {
-                if (!Win32WindowHelper.TryGetNativeObjectModel(wwgHwnd, out windowObj, out int hr) || windowObj is null)
-                {
-                    if (hr is ComHelper.RPC_E_CALL_REJECTED or ComHelper.RPC_E_SERVERCALL_RETRYLATER or ComHelper.VBA_E_IGNORE)
-                    {
-                        sawBusy = true;
-                    }
-                    else
-                    {
-                        lastError = $"AccessibleObjectFromWindow(_WwG) HRESULT=0x{hr:X8}";
-                    }
-
-                    continue;
-                }
-
-                docObj = ComHelper.GetProperty(windowObj, "Document");
-                if (docObj is null)
-                {
-                    continue;
-                }
-
-                appObj = ComHelper.GetProperty(windowObj, "Application");
-
-                string name = ComHelper.GetStringProperty(docObj, "Name");
-                string dirPath = ComHelper.GetStringProperty(docObj, "Path");
-                string fullName = ComHelper.GetStringProperty(docObj, "FullName");
-                bool isSaved = ComHelper.GetBoolProperty(docObj, "Saved");
-                bool isReadOnly = ComHelper.GetBoolProperty(docObj, "ReadOnly");
-
-                int bgSavingStatus = 0;
-                if (appObj is not null)
-                {
-                    try
-                    {
-                        bgSavingStatus = ComHelper.GetInt32Property(appObj, "BackgroundSavingStatus");
-                    }
-                    catch
-                    {
-                        bgSavingStatus = 0;
-                    }
-                }
-
-                bool isLocal = LocalPathValidator.IsValidLocalFilePath(fullName, dirPath);
-                string normalizedFullName = isLocal ? (LocalPathValidator.TryNormalizePath(fullName) ?? fullName) : fullName;
-                string identity = BuildDocumentIdentity(OfficeAppKind.Word, topLevelHwnd, isLocal, normalizedFullName, name);
-
-                var snapshot = new DocumentSnapshot(
-                    AppKind: OfficeAppKind.Word,
-                    TopLevelWindowHandle: topLevelHwnd,
-                    DocumentIdentity: identity,
-                    Name: name,
-                    DirectoryPath: dirPath,
-                    FullName: normalizedFullName,
-                    IsSaved: isSaved,
-                    IsBackgroundSaving: bgSavingStatus > 0,
-                    IsLocalFile: isLocal,
-                    IsReadOnly: isReadOnly,
-                    CapturedAtUtc: DateTimeOffset.UtcNow);
-
-                return DocumentQueryResult.Ok(snapshot);
+                return paneResult;
             }
-            catch (Exception ex) when (ComHelper.IsComBusy(ex))
+
+            if (paneResult.Status == DocumentQueryStatus.ComBusy)
             {
                 sawBusy = true;
             }
-            catch (Exception ex)
+            else if (paneResult.ErrorMessage is not null)
             {
-                lastError = ex.Message;
-            }
-            finally
-            {
-                ComHelper.SafeReleaseComObject(appObj);
-                ComHelper.SafeReleaseComObject(docObj);
-                ComHelper.SafeReleaseComObject(windowObj);
+                lastError = paneResult.ErrorMessage;
             }
         }
 
         if (sawBusy)
         {
-            return DocumentQueryResult.ComBusy("Word COM 忙");
+            return DocumentQueryResult.ComBusy("Word / WPS 文字 COM 忙");
         }
 
         return lastError is not null
             ? DocumentQueryResult.Error(lastError)
-            : DocumentQueryResult.NoDocument("未解析到 Word 文档");
+            : DocumentQueryResult.NoDocument("未解析到文档");
+    }
+
+    internal static DocumentQueryResult TryQueryWordPane(nint topLevelHwnd, nint wwgHwnd, OfficeAppKind appKind)
+    {
+        object? windowObj = null;
+        object? docObj = null;
+        object? appObj = null;
+
+        try
+        {
+            if (!Win32WindowHelper.TryGetNativeObjectModel(wwgHwnd, out windowObj, out int hr) || windowObj is null)
+            {
+                if (hr is ComHelper.RPC_E_CALL_REJECTED or ComHelper.RPC_E_SERVERCALL_RETRYLATER or ComHelper.VBA_E_IGNORE)
+                {
+                    return DocumentQueryResult.ComBusy("COM 忙");
+                }
+
+                return DocumentQueryResult.Error($"AccessibleObjectFromWindow(_WwG) HRESULT=0x{hr:X8}");
+            }
+
+            docObj = ComHelper.GetProperty(windowObj, "Document");
+            if (docObj is null)
+            {
+                return DocumentQueryResult.NoDocument();
+            }
+
+            appObj = ComHelper.GetProperty(windowObj, "Application");
+
+            string name = ComHelper.GetStringProperty(docObj, "Name");
+            string dirPath = ComHelper.GetStringProperty(docObj, "Path");
+            string fullName = ComHelper.GetStringProperty(docObj, "FullName");
+            bool isSaved = ComHelper.GetBoolProperty(docObj, "Saved");
+            bool isReadOnly = ComHelper.GetBoolProperty(docObj, "ReadOnly");
+
+            int bgSavingStatus = 0;
+            if (appObj is not null)
+            {
+                try
+                {
+                    bgSavingStatus = ComHelper.GetInt32Property(appObj, "BackgroundSavingStatus");
+                }
+                catch
+                {
+                    bgSavingStatus = 0;
+                }
+            }
+
+            bool isLocal = LocalPathValidator.IsValidLocalFilePath(fullName, dirPath);
+            string normalizedFullName = isLocal ? (LocalPathValidator.TryNormalizePath(fullName) ?? fullName) : fullName;
+            string identity = BuildDocumentIdentity(appKind, topLevelHwnd, isLocal, normalizedFullName, name);
+
+            var snapshot = new DocumentSnapshot(
+                AppKind: appKind,
+                TopLevelWindowHandle: topLevelHwnd,
+                DocumentIdentity: identity,
+                Name: name,
+                DirectoryPath: dirPath,
+                FullName: normalizedFullName,
+                IsSaved: isSaved,
+                IsBackgroundSaving: bgSavingStatus > 0,
+                IsLocalFile: isLocal,
+                IsReadOnly: isReadOnly,
+                CapturedAtUtc: DateTimeOffset.UtcNow);
+
+            return DocumentQueryResult.Ok(snapshot);
+        }
+        catch (Exception ex) when (ComHelper.IsComBusy(ex))
+        {
+            return DocumentQueryResult.ComBusy("COM 忙");
+        }
+        catch (Exception ex)
+        {
+            return DocumentQueryResult.Error(ex.Message);
+        }
+        finally
+        {
+            ComHelper.SafeReleaseComObject(appObj);
+            ComHelper.SafeReleaseComObject(docObj);
+            ComHelper.SafeReleaseComObject(windowObj);
+        }
     }
 
     internal static string BuildDocumentIdentity(

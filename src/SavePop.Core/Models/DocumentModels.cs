@@ -5,7 +5,10 @@ public enum OfficeAppKind
     Unknown = 0,
     Word = 1,
     Excel = 2,
-    PowerPoint = 3
+    PowerPoint = 3,
+    WpsWriter = 4,
+    WpsSpreadsheets = 5,
+    WpsPresentation = 6
 }
 
 public enum DocumentQueryStatus

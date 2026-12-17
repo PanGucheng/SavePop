@@ -47,7 +47,8 @@ public partial class App : System.Windows.Application
         [
             new WordDocumentAdapter(),
             new ExcelDocumentAdapter(),
-            new PowerPointDocumentAdapter()
+            new PowerPointDocumentAdapter(),
+            new WpsUnifiedDocumentAdapter()
         ];
 
         _queryService = new OfficeDocumentQueryService(adapters);
@@ -173,9 +174,9 @@ public partial class App : System.Windows.Application
     private void OnAboutRequested()
     {
         System.Windows.MessageBox.Show(
-            "SavePop v1.0\n\n" +
-            "在 Word / Excel / PowerPoint 中按 Ctrl+S 确认保存后，点击鼠标旁「复制文件」即可直接粘贴文件。\n\n" +
-            "• 完全离线，不联网、不记录按键、不修改 Office 设置\n" +
+            "SavePop v1.1\n\n" +
+            "在 Word / Excel / PowerPoint / WPS（文字、表格、演示）中按 Ctrl+S 确认保存后，点击鼠标旁「复制文件」即可直接粘贴文件。\n\n" +
+            "• 完全离线，不联网、不记录按键、不修改办公软件设置\n" +
             "• 复制效果与资源管理器一致，不移动或删除原文件",
             "关于 SavePop",
             MessageBoxButton.OK,

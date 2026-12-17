@@ -1,3 +1,6 @@
+using System.Runtime.InteropServices;
+using System.Text;
+
 namespace SavePop.Core.Services;
 
 public enum LocalFileCheckStatus
@@ -99,13 +102,40 @@ public static class LocalPathValidator
 
         try
         {
-            return Path.GetFullPath(path.Trim());
+            string full = Path.GetFullPath(path.Trim());
+            // Expand 8.3 short paths (e.g., C:\Users\PANGUC~1\... returned by WPS) when possible
+            if (full.Contains('~', StringComparison.Ordinal))
+            {
+                string? expanded = TryGetLongPathName(full);
+                if (!string.IsNullOrWhiteSpace(expanded))
+                {
+                    full = expanded;
+                }
+            }
+
+            return full;
         }
         catch
         {
             return null;
         }
     }
+
+    private static string? TryGetLongPathName(string path)
+    {
+        uint required = GetLongPathNameW(path, null, 0);
+        if (required == 0 || required > 32767)
+        {
+            return null;
+        }
+
+        var sb = new StringBuilder((int)required + 1);
+        uint len = GetLongPathNameW(path, sb, (uint)sb.Capacity);
+        return len > 0 ? sb.ToString(0, (int)len) : null;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern uint GetLongPathNameW(string lpszShortPath, StringBuilder? lpszLongPath, uint cchBuffer);
 
     public static LocalFileCheckResult CheckFileReadable(string? filePath)
     {

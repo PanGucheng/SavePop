@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -16,7 +17,11 @@ public static class Win32WindowHelper
     {
         "OpusApp",
         "XLMAIN",
-        "PPTFrameClass"
+        "PPTFrameClass",
+        "PP12FrameClass",
+        "PP11FrameClass",
+        "PP10FrameClass",
+        "Prometheus"
     };
 
     private static readonly string[] KnownDialogClassPrefixes =
@@ -58,6 +63,34 @@ public static class Win32WindowHelper
 
         _ = GetWindowThreadProcessId(hwnd, out uint pid);
         return pid;
+    }
+
+    public static string GetWindowProcessName(nint hwnd)
+    {
+        uint pid = GetWindowProcessId(hwnd);
+        if (pid == 0)
+        {
+            return string.Empty;
+        }
+
+        try
+        {
+            using Process proc = Process.GetProcessById((int)pid);
+            return proc.ProcessName;
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
+
+    public static bool IsWpsProcess(nint hwnd)
+    {
+        string name = GetWindowProcessName(hwnd);
+        return name.Equals("wps", StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("et", StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("wpp", StringComparison.OrdinalIgnoreCase) ||
+               name.Equals("wpsoffice", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -142,6 +175,40 @@ public static class Win32WindowHelper
                 else
                 {
                     hiddenMatches.Add(childHwnd);
+                }
+            }
+
+            return true;
+        }, 0);
+
+        visibleMatches.AddRange(hiddenMatches);
+        return visibleMatches;
+    }
+
+    public static List<(nint Hwnd, string ClassName)> FindChildWindowsByClasses(
+        nint parentHwnd,
+        IReadOnlySet<string> targetClassNames)
+    {
+        var visibleMatches = new List<(nint, string)>();
+        var hiddenMatches = new List<(nint, string)>();
+
+        if (parentHwnd == 0 || !IsWindow(parentHwnd))
+        {
+            return visibleMatches;
+        }
+
+        EnumChildWindows(parentHwnd, (childHwnd, _) =>
+        {
+            string cls = GetWindowClassName(childHwnd);
+            if (targetClassNames.Contains(cls))
+            {
+                if (IsWindowVisible(childHwnd))
+                {
+                    visibleMatches.Add((childHwnd, cls));
+                }
+                else
+                {
+                    hiddenMatches.Add((childHwnd, cls));
                 }
             }
 
