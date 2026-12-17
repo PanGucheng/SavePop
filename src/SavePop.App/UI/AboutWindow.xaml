@@ -73,7 +73,7 @@
                                     CornerRadius="6"
                                     VerticalAlignment="Center">
                                 <TextBlock x:Name="VersionText"
-                                           Text="v1.2.0"
+                                           Text="v1.3.0"
                                            FontFamily="Segoe UI"
                                            FontSize="11"
                                            FontWeight="SemiBold" />

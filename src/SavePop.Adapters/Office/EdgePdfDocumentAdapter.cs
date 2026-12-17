@@ -56,7 +56,7 @@ public sealed class EdgePdfDocumentAdapter : IDocumentAdapter
             }
 
             string? localPdfPath = EdgePdfPathParser.TryParseLocalPdfPath(rawValue);
-            if (string.IsNullOrWhiteSpace(localPdfPath))
+            if (localPdfPath is null || string.IsNullOrWhiteSpace(localPdfPath))
             {
                 // Not a local PDF tab (e.g. https:// web page or edge:// page)
                 return DocumentQueryResult.Unsupported();

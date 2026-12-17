@@ -1,19 +1,35 @@
-using System.Drawing;
-using System.IO;
-using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Windows.Forms;
+using SavePop.Core.Compat;
 using SavePop.Core.Services;
 
 namespace SavePop.App.Tray;
 
 /// <summary>
-/// System tray controller using native Win32 TrackPopupMenuEx so the context menu
-/// renders with Windows 11's native Fluent rounded style, spacing, separators, and
-/// Light/Dark theme support instead of legacy WinForms ToolStrip styling.
+/// Pure native Win32 system tray icon (Shell_NotifyIconW) and Windows 11 native
+/// popup context menu (TrackPopupMenuEx). Requires zero WinForms or System.Drawing
+/// dependencies and automatically restores the tray icon if Explorer restarts.
 /// </summary>
 public sealed class TrayIconController : IDisposable
 {
+    private const uint WM_NULL = 0x0000;
+    private const uint WM_RBUTTONUP = 0x0205;
+    private const uint WM_CONTEXTMENU = 0x007B;
+    private const uint WM_APP = 0x8000;
+    private const uint WM_TRAYICON = WM_APP + 1;
+
+    private const uint NIM_ADD = 0x00000000;
+    private const uint NIM_MODIFY = 0x00000001;
+    private const uint NIM_DELETE = 0x00000002;
+    private const uint NIF_MESSAGE = 0x00000001;
+    private const uint NIF_ICON = 0x00000002;
+    private const uint NIF_TIP = 0x00000004;
+
+    private const uint IMAGE_ICON = 1;
+    private const uint LR_DEFAULTCOLOR = 0x00000000;
+    private const int SM_CXSMICON = 49;
+    private const int SM_CYSMICON = 50;
+    private const nint IDI_APPLICATION = 32512;
+
     private const uint MF_STRING = 0x00000000;
     private const uint MF_GRAYED = 0x00000001;
     private const uint MF_CHECKED = 0x00000008;
@@ -24,7 +40,6 @@ public sealed class TrayIconController : IDisposable
     private const uint TPM_RIGHTBUTTON = 0x0002;
     private const uint TPM_NONOTIFY = 0x0080;
     private const uint TPM_RETURNCMD = 0x0100;
-    private const uint WM_NULL = 0x0000;
 
     private const uint CMD_TOGGLE_POPUP = 1001;
     private const uint CMD_TOGGLE_CTRLC = 1002;
@@ -38,11 +53,16 @@ public sealed class TrayIconController : IDisposable
     private const uint CMD_ANIM_SCALEFADE = 2002;
     private const uint CMD_ANIM_NONE = 2003;
 
-    private const uint CMD_DUR_BASE = 3000; // 3002, 3003, 3005, 3010
+    private const uint CMD_DUR_BASE = 3000;
+    private const uint TRAY_ICON_ID = 1;
 
-    private readonly NotifyIcon _notifyIcon;
-    private readonly nint _menuOwnerHwnd;
-    private Icon? _loadedIcon;
+    private readonly WndProcDelegate _wndProc;
+    private readonly string _windowClassName;
+    private readonly ushort _windowClassAtom;
+    private readonly nint _ownerHwnd;
+    private readonly uint _taskbarCreatedMessage;
+    private nint _hIcon;
+    private bool _trayIconAdded;
     private bool _disposed;
 
     private bool _popupEnabled;
@@ -75,27 +95,36 @@ public sealed class TrayIconController : IDisposable
         _displayDurationSeconds = initialSettings.DisplayDurationSeconds;
         _autoStartEnabled = actualAutoStartState;
 
-        // Hidden top-level owner window required by Win32 TrackPopupMenuEx so clicking outside dismisses cleanly
-        _menuOwnerHwnd = CreateWindowExW(
-            0,
-            "STATIC",
-            "SavePopTrayMenuOwner",
-            0,
-            0, 0, 0, 0,
-            0,
-            0,
-            0,
-            0);
+        _taskbarCreatedMessage = RegisterWindowMessageW("TaskbarCreated");
+        _wndProc = WndProc;
+        _windowClassName = $"SavePop_TrayHost_{Guid.NewGuid():N}";
 
-        _loadedIcon = LoadEmbeddedIcon();
-        _notifyIcon = new NotifyIcon
+        nint hInstance = GetModuleHandleW(null);
+        var wc = new WNDCLASSEXW
         {
-            Icon = _loadedIcon ?? SystemIcons.Application,
-            Visible = true
+            cbSize = (uint)Marshal.SizeOf<WNDCLASSEXW>(),
+            lpfnWndProc = Marshal.GetFunctionPointerForDelegate(_wndProc),
+            hInstance = hInstance,
+            lpszClassName = _windowClassName
         };
-        _notifyIcon.MouseUp += NotifyIcon_MouseUp;
 
-        UpdateTooltip(_popupEnabled);
+        _windowClassAtom = RegisterClassExW(ref wc);
+        if (_windowClassAtom != 0)
+        {
+            _ownerHwnd = CreateWindowExW(
+                0,
+                _windowClassName,
+                "SavePopTrayHost",
+                0,
+                0, 0, 0, 0,
+                0,
+                0,
+                hInstance,
+                0);
+        }
+
+        _hIcon = LoadApplicationTrayIcon(hInstance);
+        AddOrUpdateTrayIcon(add: true);
     }
 
     public void SyncAutoStartCheck(bool isEnabled)
@@ -103,18 +132,90 @@ public sealed class TrayIconController : IDisposable
         _autoStartEnabled = isEnabled;
     }
 
-    private void NotifyIcon_MouseUp(object? sender, MouseEventArgs e)
+    private nint WndProc(nint hwnd, uint msg, nuint wParam, nint lParam)
     {
-        if (_disposed || e.Button != MouseButtons.Right)
+        if (msg == WM_TRAYICON)
+        {
+            uint mouseMsg = (uint)((ulong)lParam & 0xFFFF);
+            if (mouseMsg is WM_RBUTTONUP or WM_CONTEXTMENU)
+            {
+                ShowNativeContextMenu();
+            }
+
+            return 0;
+        }
+
+        if (_taskbarCreatedMessage != 0 && msg == _taskbarCreatedMessage)
+        {
+            AddOrUpdateTrayIcon(add: true);
+            return 0;
+        }
+
+        return DefWindowProcW(hwnd, msg, wParam, lParam);
+    }
+
+    private void AddOrUpdateTrayIcon(bool add)
+    {
+        if (_ownerHwnd == 0 || _disposed)
         {
             return;
         }
 
-        ShowNativeContextMenu();
+        var nid = new NOTIFYICONDATAW
+        {
+            cbSize = (uint)Marshal.SizeOf<NOTIFYICONDATAW>(),
+            hWnd = _ownerHwnd,
+            uID = TRAY_ICON_ID,
+            uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP,
+            uCallbackMessage = WM_TRAYICON,
+            hIcon = _hIcon,
+            szTip = _popupEnabled ? "SavePop - 保存后快速复制文件" : "SavePop（已暂停）"
+        };
+
+        if (add)
+        {
+            _trayIconAdded = Shell_NotifyIconW(NIM_ADD, ref nid);
+        }
+        else if (_trayIconAdded)
+        {
+            _ = Shell_NotifyIconW(NIM_MODIFY, ref nid);
+        }
+    }
+
+    private static nint LoadApplicationTrayIcon(nint hInstance)
+    {
+        int cx = GetSystemMetrics(SM_CXSMICON);
+        int cy = GetSystemMetrics(SM_CYSMICON);
+        if (cx <= 0) cx = 16;
+        if (cy <= 0) cy = 16;
+
+        // C# embeds <ApplicationIcon> at resource ID 32512 (IDI_APPLICATION) inside the EXE
+        nint icon = LoadImageW(hInstance, IDI_APPLICATION, IMAGE_ICON, cx, cy, LR_DEFAULTCOLOR);
+        if (icon != 0)
+        {
+            return icon;
+        }
+
+        string? exePath = RuntimeCompat.GetCurrentProcessPath();
+        if (!string.IsNullOrEmpty(exePath))
+        {
+            icon = ExtractIconW(hInstance, exePath!, 0);
+            if (icon != 0 && icon != 1)
+            {
+                return icon;
+            }
+        }
+
+        return LoadIconW(0, IDI_APPLICATION);
     }
 
     private void ShowNativeContextMenu()
     {
+        if (_disposed || _ownerHwnd == 0)
+        {
+            return;
+        }
+
         nint rootMenu = CreatePopupMenu();
         if (rootMenu == 0)
         {
@@ -158,9 +259,10 @@ public sealed class TrayIconController : IDisposable
 
             if (durationSubMenu != 0)
             {
-                uint firstDurCmd = CMD_DUR_BASE + (uint)AppSettings.AllowedDurationsSeconds[0];
-                uint lastDurCmd = CMD_DUR_BASE + (uint)AppSettings.AllowedDurationsSeconds[^1];
-                foreach (int sec in AppSettings.AllowedDurationsSeconds)
+                int[] durations = AppSettings.AllowedDurationsSeconds;
+                uint firstDurCmd = CMD_DUR_BASE + (uint)durations[0];
+                uint lastDurCmd = CMD_DUR_BASE + (uint)durations[durations.Length - 1];
+                foreach (int sec in durations)
                 {
                     AppendMenuW(durationSubMenu, MF_STRING, CMD_DUR_BASE + (uint)sec, $"{sec} 秒");
                 }
@@ -180,24 +282,17 @@ public sealed class TrayIconController : IDisposable
             // Group 4: Exit
             AppendMenuW(rootMenu, MF_STRING, CMD_EXIT, "退出");
 
-            if (_menuOwnerHwnd != 0)
-            {
-                SetForegroundWindow(_menuOwnerHwnd);
-            }
-
+            SetForegroundWindow(_ownerHwnd);
             GetCursorPos(out POINT pt);
             uint cmd = TrackPopupMenuEx(
                 rootMenu,
                 TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY,
                 pt.X,
                 pt.Y,
-                _menuOwnerHwnd,
+                _ownerHwnd,
                 0);
 
-            if (_menuOwnerHwnd != 0)
-            {
-                PostMessageW(_menuOwnerHwnd, WM_NULL, 0, 0);
-            }
+            PostMessageW(_ownerHwnd, WM_NULL, 0, 0);
 
             if (cmd != 0)
             {
@@ -206,7 +301,6 @@ public sealed class TrayIconController : IDisposable
         }
         finally
         {
-            // Destroying rootMenu automatically destroys attached submenus
             DestroyMenu(rootMenu);
         }
     }
@@ -217,7 +311,7 @@ public sealed class TrayIconController : IDisposable
         {
             case CMD_TOGGLE_POPUP:
                 _popupEnabled = !_popupEnabled;
-                UpdateTooltip(_popupEnabled);
+                AddOrUpdateTrayIcon(add: false);
                 PopupEnabledChanged?.Invoke(_popupEnabled);
                 break;
 
@@ -278,11 +372,6 @@ public sealed class TrayIconController : IDisposable
         }
     }
 
-    private void UpdateTooltip(bool enabled)
-    {
-        _notifyIcon.Text = enabled ? "SavePop - 保存后快速复制文件" : "SavePop（已暂停）";
-    }
-
     private static void EnableNativeWin11MenuTheme()
     {
         try
@@ -297,25 +386,6 @@ public sealed class TrayIconController : IDisposable
         }
     }
 
-    private static Icon? LoadEmbeddedIcon()
-    {
-        try
-        {
-            using Stream? stream = Assembly.GetExecutingAssembly()
-                .GetManifestResourceStream("SavePop.App.savepop.ico");
-            if (stream is not null)
-            {
-                return new Icon(stream);
-            }
-        }
-        catch
-        {
-            // Fallback to default system icon
-        }
-
-        return null;
-    }
-
     public void Dispose()
     {
         if (_disposed)
@@ -325,24 +395,36 @@ public sealed class TrayIconController : IDisposable
 
         _disposed = true;
 
-        try
+        if (_trayIconAdded && _ownerHwnd != 0)
         {
-            _notifyIcon.MouseUp -= NotifyIcon_MouseUp;
-            _notifyIcon.Visible = false;
-            _notifyIcon.Dispose();
-        }
-        catch
-        {
-            // Ignore cleanup errors
-        }
-
-        if (_menuOwnerHwnd != 0)
-        {
-            DestroyWindow(_menuOwnerHwnd);
+            var nid = new NOTIFYICONDATAW
+            {
+                cbSize = (uint)Marshal.SizeOf<NOTIFYICONDATAW>(),
+                hWnd = _ownerHwnd,
+                uID = TRAY_ICON_ID
+            };
+            _ = Shell_NotifyIconW(NIM_DELETE, ref nid);
+            _trayIconAdded = false;
         }
 
-        _loadedIcon?.Dispose();
+        if (_hIcon != 0)
+        {
+            _ = DestroyIcon(_hIcon);
+            _hIcon = 0;
+        }
+
+        if (_ownerHwnd != 0)
+        {
+            _ = DestroyWindow(_ownerHwnd);
+        }
+
+        if (_windowClassAtom != 0)
+        {
+            _ = UnregisterClassW(_windowClassName, GetModuleHandleW(null));
+        }
     }
+
+    private delegate nint WndProcDelegate(nint hwnd, uint msg, nuint wParam, nint lParam);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct POINT
@@ -350,6 +432,94 @@ public sealed class TrayIconController : IDisposable
         public int X;
         public int Y;
     }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct WNDCLASSEXW
+    {
+        public uint cbSize;
+        public uint style;
+        public nint lpfnWndProc;
+        public int cbClsExtra;
+        public int cbWndExtra;
+        public nint hInstance;
+        public nint hIcon;
+        public nint hCursor;
+        public nint hbrBackground;
+        public string? lpszMenuName;
+        public string lpszClassName;
+        public nint hIconSm;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct NOTIFYICONDATAW
+    {
+        public uint cbSize;
+        public nint hWnd;
+        public uint uID;
+        public uint uFlags;
+        public uint uCallbackMessage;
+        public nint hIcon;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+        public string szTip;
+        public uint dwState;
+        public uint dwStateMask;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
+        public string szInfo;
+        public uint uTimeoutOrVersion;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)]
+        public string szInfoTitle;
+        public uint dwInfoFlags;
+        public Guid guidItem;
+        public nint hBalloonIcon;
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint GetModuleHandleW(string? lpModuleName);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern ushort RegisterClassExW(ref WNDCLASSEXW lpwcx);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool UnregisterClassW(string lpClassName, nint hInstance);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern nint CreateWindowExW(
+        uint dwExStyle,
+        string lpClassName,
+        string lpWindowName,
+        uint dwStyle,
+        int x, int y, int nWidth, int nHeight,
+        nint hWndParent,
+        nint hMenu,
+        nint hInstance,
+        nint lpParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool DestroyWindow(nint hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern nint DefWindowProcW(nint hWnd, uint msg, nuint wParam, nint lParam);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint RegisterWindowMessageW(string lpString);
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetrics(int nIndex);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern nint LoadImageW(nint hInst, nint name, uint type, int cx, int cy, uint fuLoad);
+
+    [DllImport("user32.dll")]
+    private static extern nint LoadIconW(nint hInstance, nint lpIconName);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool DestroyIcon(nint hIcon);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint ExtractIconW(nint hInst, string lpszExeFileName, uint nIconIndex);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool Shell_NotifyIconW(uint dwMessage, ref NOTIFYICONDATAW lpData);
 
     [DllImport("user32.dll")]
     private static extern nint CreatePopupMenu();
@@ -374,21 +544,6 @@ public sealed class TrayIconController : IDisposable
 
     [DllImport("user32.dll")]
     private static extern bool GetCursorPos(out POINT lpPoint);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern nint CreateWindowExW(
-        uint dwExStyle,
-        string lpClassName,
-        string lpWindowName,
-        uint dwStyle,
-        int x, int y, int nWidth, int nHeight,
-        nint hWndParent,
-        nint hMenu,
-        nint hInstance,
-        nint lpParam);
-
-    [DllImport("user32.dll")]
-    private static extern bool DestroyWindow(nint hWnd);
 
     [DllImport("uxtheme.dll", EntryPoint = "#135")]
     private static extern int SetPreferredAppMode(int preferredAppMode);

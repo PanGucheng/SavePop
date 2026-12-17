@@ -12,6 +12,11 @@ namespace SavePop.App;
 
 public partial class App : System.Windows.Application
 {
+    static App()
+    {
+        AppContext.SetSwitch("Switch.System.Windows.DoNotScaleForDpiChanges", false);
+    }
+
     private SingleInstanceGuard? _singleInstance;
     private SettingsStore? _settingsStore;
     private RegistryAutoStartManager? _autoStartManager;

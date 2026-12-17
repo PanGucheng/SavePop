@@ -3,8 +3,8 @@
 > **按 `Ctrl+S` 保存完文档，立刻把文件本身放进剪贴板——直接去聊天框或文件夹 `Ctrl+V`。**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Platform: Windows 11 x64](https://img.shields.io/badge/Platform-Windows%2011%20%2F%2010%20x64-0078D6.svg)](#运行环境)
-[![.NET 10](https://img.shields.io/badge/.NET-10-512BD4.svg)](#从源码构建)
+[![Platform: Windows 11 / 10 x64](https://img.shields.io/badge/Platform-Windows%2011%20%2F%2010%20x64-0078D6.svg)](#运行环境)
+[![.NET Framework 4.8](https://img.shields.io/badge/.NET%20Framework-4.8%20(~168%20KB)-512BD4.svg)](#从源码构建)
 
 ---
 
@@ -44,10 +44,11 @@
   - 通过独立 STA 线程调用 Windows 原生 `AccessibleObjectFromWindow`（`OBJID_NATIVEOM`）与 Edge UI Automation（`OmniboxViewViews`）读取真实路径，**不凭窗口标题或最近记录猜路径**；
   - 严格区分不同目录下的同名文件，自动展开 8.3 短路径，忽略纯云端在线地址；
   - 确认保存完成后才弹窗，点击/快捷复制前二次核对窗口、文档身份、保存状态与本地文件可读性，剪贴板被占用时自动短暂重试并提示。
-- **轻量、原生、完全离线**：
-  - 单个自包含 EXE，双击即用，原生 Windows 11 托盘菜单，单实例无主窗口，无需安装 .NET 运行库，无需管理员权限；
+- **极致轻量、原生、完全离线**：
+  - 基于 Windows 10 / 11 系统内置的 **.NET Framework 4.8**，**单文件 `SavePop.exe` 仅约 `168 KB`**（免安装、无需下载任何运行库、无需解压临时文件、无需管理员权限）；
+  - 纯原生 Win32 托盘图标（`Shell_NotifyIconW`，支持资源管理器重启自动恢复）与 Windows 11 原生弹出菜单（`TrackPopupMenuEx`）；
   - **0 联网、0 遥测、0 按键记录**，不修改任何 Office / WPS / 浏览器配置，仅在修改设置后按需写入 `%LocalAppData%\SavePop\settings.json`；
-  - 空闲 CPU 实测 `0.00%`，空闲工作集 `< 10 MB`。
+  - 空闲 CPU 实测 `< 0.02%`，空闲工作集实测 **`6.4 MB`**。
 
 ---
 
@@ -63,26 +64,25 @@
 
 ## 运行环境
 
-- Windows 11 x64 / Windows 10 x64
-- 使用发布版单文件 `SavePop.exe` **不需要**安装 .NET SDK 或额外运行库
+- Windows 11 x64 / Windows 10 x64（使用系统自带的 `.NET Framework 4.8`，无需额外安装任何运行库或 SDK）
 
 ---
 
 ## 从源码构建
 
-开发环境需要 [.NET 10 SDK (x64)](https://dotnet.microsoft.com/download/dotnet/10.0)：
+开发环境仅需 [.NET 10 SDK (x64)](https://dotnet.microsoft.com/download/dotnet/10.0)（通过 NuGet 自动获取 `.NET Framework 4.8` 官方参考程序集，无需另装旧版 Developer Pack）：
 
 ```powershell
-# 编译解决方案
+# 编译解决方案（Core/Adapters 双目标 net48 + net10.0-windows，App 输出 net48 单文件 EXE）
 dotnet build SavePop.slnx -c Release
 
 # 运行核心单元测试
 pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/test-office.ps1
 
-# 如本机安装了 Microsoft Office / WPS，可加参数运行真机集成测试
-pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/test-office.ps1 -IncludeOfficeIntegration -IncludeWpsIntegration
+# 如本机安装了 Microsoft Office / WPS / Edge，可加参数运行真机集成测试
+pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/test-office.ps1 -IncludeOfficeIntegration -IncludeWpsIntegration -IncludeEdgeIntegration
 
-# 打包 win-x64 自包含单文件至 dist/SavePop.exe
+# 构建真正单文件 dist/SavePop.exe（~168 KB，无多余 DLL）
 pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/publish.ps1
 ```
 
@@ -90,11 +90,11 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/publish.ps1
 
 ## 技术实现概览
 
-- **语言与框架**：C#、.NET 10、WPF + Win32 原生互操作
+- **语言与框架**：C#、.NET Framework 4.8（x64）、WPF + 原生 Win32 互操作（零 WinForms、零第三方运行库依赖）
 - **输入与窗口监听**：Windows Raw Input（键盘 + 鼠标，只观察不拦截）与 `SetWinEventHook`
 - **文档识别**：独立 STA 线程通过 `oleacc.dll` (`AccessibleObjectFromWindow` / `OBJID_NATIVEOM`) 获取 Office / WPS 原生对象模型，通过 UI Automation 缓存 `OmniboxViewViews` 获取 Edge 本地 PDF 路径
 - **剪贴板写入**：Win32 `OpenClipboard` + `CF_HDROP` + `Preferred DropEffect (DROPEFFECT_COPY)`，与资源管理器复制行为一致
-- **托盘菜单**：Win32 `TrackPopupMenuEx` + `uxtheme` 自适应 Windows 11 原生深浅色弹出菜单
+- **托盘与菜单**：纯 Win32 `Shell_NotifyIconW`（支持 `TaskbarCreated` 自动重建）+ `TrackPopupMenuEx`（自适应 Windows 11 原生深浅色主题）
 
 ---
 

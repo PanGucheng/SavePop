@@ -1,8 +1,8 @@
-# SavePop v1.2.0 验收与测试报告
+# SavePop v1.3.0 验收与测试报告
 
 - **测试日期**：2026-12-17
-- **测试环境**：Windows 11 专业版 x64，16 逻辑核心，.NET SDK 10.0.405，Microsoft Office 家庭和学生版 2021 x64（Word / Excel / PowerPoint），WPS 商业版 12.1.0.29690（文字 / 表格 / 演示），Microsoft Edge
-- **发布产物**：`dist/SavePop.exe`（win-x64 自包含单文件，`PublishSingleFile=true`，`IncludeNativeLibrariesForSelfExtract=true`，`PublishTrimmed=false`）
+- **测试环境**：Windows 11 专业版 x64，16 逻辑核心，.NET Framework 4.8.1 (4.8.09221)，.NET SDK 10.0.405，Microsoft Office 家庭和学生版 2021 x64（Word / Excel / PowerPoint），WPS 商业版 12.1.0.29690（文字 / 表格 / 演示），Microsoft Edge
+- **发布产物**：`dist/SavePop.exe`（`.NET Framework 4.8` x64 纯单文件，大小 **`167.5 KB`**，零多余 DLL / 零临时解压 / 零 WinForms 依赖）
 
 ---
 
@@ -28,12 +28,12 @@
 
 | 验收指标 | 计划目标 | 实测结果 | 判定 |
 | --- | --- | --- | --- |
-| 发布形态 | 单文件 `dist/SavePop.exe` | 单个 EXE 文件（~72 MB），无散落 DLL/PDB | 达标 |
-| 无主窗口启动 | 托盘驻留、无主窗口 | `MainWindowHandle = 0`，原生 Win11 托盘菜单正常弹出 | 达标 |
+| 发布形态 | 单文件 `dist/SavePop.exe` | 单个 EXE 文件 **`167.5 KB`**，无散落 DLL/PDB/Config，无需解压临时目录 | 达标 |
+| 无主窗口启动 | 托盘驻留、无主窗口 | `MainWindowHandle = 0`，原生 Win32 托盘与 Win11 菜单正常 | 达标 |
 | 首次启动零配置写入 | 仅在修改设置后写入本地配置 | 首次启动后未创建 `%LocalAppData%\SavePop\settings.json` | 达标 |
 | 重复启动单实例 | 单实例，不开启多个进程 | 第二个实例快速退出（`ExitCode = 0`），活跃进程数保持为 `1` | 达标 |
-| 平均空闲 CPU | `< 0.5%` | **0.0000%**（5 秒采样，16 逻辑核心，`cpuDelta = 0.0000s`） | 达标 |
-| 空闲工作集 | 尽量 `< 100 MB` | **7.26 MB**（私有内存 `88.84 MB`） | 达标 |
+| 平均空闲 CPU | `< 0.5%` | **0.0195%**（5 秒采样，16 逻辑核心，`cpuDelta = 0.0156s`） | 达标 |
+| 空闲工作集 | 尽量 `< 100 MB` | **6.44 MB**（私有内存 `81.25 MB`） | 达标 |
 | 正常复制响应 | `< 200 ms` | Word / Excel / PowerPoint / WPS / Edge PDF 实测均 `< 200 ms` | 达标 |
 | 无主动网络请求 | 运行期间无网络请求 | 活跃 TCP 连接 `0`，活跃 UDP 端点 `0` | 达标 |
 | 退出清理 | 无残留进程，不关闭办公软件 | 停止后剩余 `SavePop` 进程 `0`，集成测试零残留进程 | 达标 |
@@ -45,7 +45,7 @@
 1. **PowerPoint 2021 与 WPS 演示原生对象模型**：实测均暴露在 `mdiClass` 子窗口上（WPS 演示顶层类名为 `PP12FrameClass`）；适配器已同时兼容 `mdiClass`（优先）与旧版 `paneClassDC`。
 2. **Excel 同名文件引擎限制**：单个 `EXCEL.EXE` 进程本身不允许同时打开两个同名工作簿；跨独立 `EXCEL.EXE` 实例打开不同目录同名工作簿时，SavePop 可准确按窗口句柄与真实 `FullName` 区分。
 3. **Edge 本地 PDF 状态限制**：Edge 内置 PDF 查看器未向原生 UIA 暴露保存按钮或脏状态，因此通过 `OmniboxViewViews` 缓存读取真实本地路径并结合短暂稳定等待 + 文件锁/修改时间沉降检测 + 另存为对话框排除来判断；纯网页 `https://` PDF 不触发。
-4. **单文件首次解压**：因启用 `IncludeNativeLibrariesForSelfExtract=true`，单文件 EXE 首次运行时会将少量原生依赖解压至系统临时目录（`%TEMP%\.net\SavePop`），属 .NET 单文件自包含正常机制。
+4. **零临时解压**：切至 `.NET Framework 4.8` 单文件后，不再向 `%TEMP%\.net` 解压原生依赖，冷启动更快、无临时目录残留。
 
 ---
 

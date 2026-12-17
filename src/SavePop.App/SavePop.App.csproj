@@ -2,34 +2,45 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net48</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <Prefer32Bit>false</Prefer32Bit>
+    <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <UseWPF>true</UseWPF>
-    <UseWindowsForms>true</UseWindowsForms>
-    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <AssemblyName>SavePop</AssemblyName>
     <RootNamespace>SavePop.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\..\assets\savepop.ico</ApplicationIcon>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <Authors>Cider</Authors>
     <Product>SavePop</Product>
     <Description>在 Word / Excel / PowerPoint / WPS 与 Edge 本地 PDF 中 Ctrl+S 保存后快速复制文件的轻量级 Windows 桌面工具</Description>
     <RepositoryUrl>https://github.com/PanGucheng/SavePop</RepositoryUrl>
-    <PublishTrimmed>false</PublishTrimmed>
-    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Using Include="System.IO" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="UIAutomationClient" />
+    <Reference Include="UIAutomationTypes" />
+  </ItemGroup>
 
   <ItemGroup>
     <EmbeddedResource Include="..\..\assets\savepop.ico" LogicalName="SavePop.App.savepop.ico" />
     <EmbeddedResource Include="..\..\assets\cider-avatar.jpg" LogicalName="SavePop.App.cider-avatar.jpg" />
   </ItemGroup>
 
+  <!-- Compile Core & Adapters directly into SavePop.exe so dist/SavePop.exe is a true single ~250 KB file with zero loose DLLs -->
   <ItemGroup>
-    <ProjectReference Include="..\SavePop.Core\SavePop.Core.csproj" />
-    <ProjectReference Include="..\SavePop.Adapters\SavePop.Adapters.csproj" />
+    <Compile Include="..\SavePop.Core\**\*.cs" Exclude="..\SavePop.Core\bin\**;..\SavePop.Core\obj\**" LinkBase="Core" />
+    <Compile Include="..\SavePop.Adapters\**\*.cs" Exclude="..\SavePop.Adapters\bin\**;..\SavePop.Adapters\obj\**" LinkBase="Adapters" />
   </ItemGroup>
 
 </Project>

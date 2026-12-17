@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using SavePop.Core.Compat;
 
 namespace SavePop.App.UI;
 
@@ -76,8 +77,8 @@ public static class PopupPositioner
         }
 
         // Clamp strictly within work area
-        cardLeft = Math.Clamp(cardLeft, workArea.Left + edgePad, Math.Max(workArea.Left + edgePad, workArea.Right - cardW - edgePad));
-        cardTop = Math.Clamp(cardTop, workArea.Top + edgePad, Math.Max(workArea.Top + edgePad, workArea.Bottom - cardH - edgePad));
+        cardLeft = RuntimeCompat.Clamp(cardLeft, workArea.Left + edgePad, Math.Max(workArea.Left + edgePad, workArea.Right - cardW - edgePad));
+        cardTop = RuntimeCompat.Clamp(cardTop, workArea.Top + edgePad, Math.Max(workArea.Top + edgePad, workArea.Bottom - cardH - edgePad));
 
         return new PopupPhysicalPlacement(
             WindowLeftPx: cardLeft - shadow,

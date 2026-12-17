@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using SavePop.Core.Compat;
 
 namespace SavePop.Core.Services;
 
@@ -39,7 +40,8 @@ public static class LocalPathValidator
 
     public static bool IsValidLocalFilePath(string? fullName, string? directoryPath)
     {
-        if (string.IsNullOrWhiteSpace(fullName) || string.IsNullOrWhiteSpace(directoryPath))
+        if (fullName is null || directoryPath is null ||
+            string.IsNullOrWhiteSpace(fullName) || string.IsNullOrWhiteSpace(directoryPath))
         {
             return false;
         }
@@ -57,13 +59,13 @@ public static class LocalPathValidator
         }
 
         // Reject URI-like paths containing "://"
-        if (trimmedFull.Contains("://", StringComparison.Ordinal) ||
-            trimmedDir.Contains("://", StringComparison.Ordinal))
+        if (RuntimeCompat.ContainsOrdinal(trimmedFull, "://") ||
+            RuntimeCompat.ContainsOrdinal(trimmedDir, "://"))
         {
             return false;
         }
 
-        if (!Path.IsPathFullyQualified(trimmedFull))
+        if (!RuntimeCompat.IsPathFullyQualified(trimmedFull))
         {
             return false;
         }
@@ -95,7 +97,7 @@ public static class LocalPathValidator
 
     public static string? TryNormalizePath(string? path)
     {
-        if (string.IsNullOrWhiteSpace(path))
+        if (path is null || string.IsNullOrWhiteSpace(path))
         {
             return null;
         }
@@ -104,10 +106,10 @@ public static class LocalPathValidator
         {
             string full = Path.GetFullPath(path.Trim());
             // Expand 8.3 short paths (e.g., C:\Users\PANGUC~1\... returned by WPS) when possible
-            if (full.Contains('~', StringComparison.Ordinal))
+            if (RuntimeCompat.ContainsChar(full, '~'))
             {
                 string? expanded = TryGetLongPathName(full);
-                if (!string.IsNullOrWhiteSpace(expanded))
+                if (expanded is not null && !string.IsNullOrWhiteSpace(expanded))
                 {
                     full = expanded;
                 }

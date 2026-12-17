@@ -1,4 +1,7 @@
-using System.Text.Json;
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+using SavePop.Core.Compat;
 
 namespace SavePop.Core.Services;
 
@@ -27,7 +30,7 @@ public sealed record AppSettings
             ? DisplayDurationSeconds
             : 3;
 
-        CopyFeedbackAnimationMode anim = Enum.IsDefined(CopyFeedbackAnimation)
+        CopyFeedbackAnimationMode anim = Enum.IsDefined(typeof(CopyFeedbackAnimationMode), CopyFeedbackAnimation)
             ? CopyFeedbackAnimation
             : CopyFeedbackAnimationMode.RingSweep;
 
@@ -41,17 +44,11 @@ public sealed record AppSettings
 
 public sealed class SettingsStore
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-    };
-
     public string SettingsFilePath { get; }
 
     public SettingsStore(string? customSettingsFilePath = null)
     {
-        if (!string.IsNullOrWhiteSpace(customSettingsFilePath))
+        if (customSettingsFilePath is not null && !string.IsNullOrWhiteSpace(customSettingsFilePath))
         {
             SettingsFilePath = customSettingsFilePath;
         }
@@ -74,9 +71,21 @@ public sealed class SettingsStore
 
         try
         {
-            string json = File.ReadAllText(SettingsFilePath);
-            AppSettings? parsed = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
-            return (parsed ?? new AppSettings()).Sanitize();
+            string json = File.ReadAllText(SettingsFilePath, Encoding.UTF8);
+            var defaults = new AppSettings();
+
+            var parsed = new AppSettings
+            {
+                PopupEnabled = ReadBool(json, "popupEnabled", defaults.PopupEnabled),
+                CtrlCCopyEnabled = ReadBool(json, "ctrlCCopyEnabled", defaults.CtrlCCopyEnabled),
+                CtrlCOverrideSelection = ReadBool(json, "ctrlCOverrideSelection", defaults.CtrlCOverrideSelection),
+                CompactIconMode = ReadBool(json, "compactIconMode", defaults.CompactIconMode),
+                CopyFeedbackAnimation = (CopyFeedbackAnimationMode)ReadInt(json, "copyFeedbackAnimation", (int)defaults.CopyFeedbackAnimation),
+                DisplayDurationSeconds = ReadInt(json, "displayDurationSeconds", defaults.DisplayDurationSeconds),
+                AutoStart = ReadBool(json, "autoStart", defaults.AutoStart)
+            };
+
+            return parsed.Sanitize();
         }
         catch
         {
@@ -89,16 +98,48 @@ public sealed class SettingsStore
     /// </summary>
     public void Save(AppSettings settings)
     {
-        AppSettings sanitized = settings.Sanitize();
+        AppSettings s = settings.Sanitize();
         string? dir = Path.GetDirectoryName(SettingsFilePath);
         if (!string.IsNullOrWhiteSpace(dir))
         {
             Directory.CreateDirectory(dir);
         }
 
-        string json = JsonSerializer.Serialize(sanitized, JsonOptions);
+        var sb = new StringBuilder();
+        sb.AppendLine("{");
+        sb.AppendLine($"  \"popupEnabled\": {(s.PopupEnabled ? "true" : "false")},");
+        sb.AppendLine($"  \"ctrlCCopyEnabled\": {(s.CtrlCCopyEnabled ? "true" : "false")},");
+        sb.AppendLine($"  \"ctrlCOverrideSelection\": {(s.CtrlCOverrideSelection ? "true" : "false")},");
+        sb.AppendLine($"  \"compactIconMode\": {(s.CompactIconMode ? "true" : "false")},");
+        sb.AppendLine($"  \"copyFeedbackAnimation\": {(int)s.CopyFeedbackAnimation},");
+        sb.AppendLine($"  \"displayDurationSeconds\": {s.DisplayDurationSeconds},");
+        sb.AppendLine($"  \"autoStart\": {(s.AutoStart ? "true" : "false")}");
+        sb.AppendLine("}");
+
         string tempPath = SettingsFilePath + ".tmp";
-        File.WriteAllText(tempPath, json);
-        File.Move(tempPath, SettingsFilePath, overwrite: true);
+        File.WriteAllText(tempPath, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        RuntimeCompat.MoveFileOverwrite(tempPath, SettingsFilePath);
+    }
+
+    private static bool ReadBool(string json, string key, bool fallback)
+    {
+        Match m = Regex.Match(json, $"\"{Regex.Escape(key)}\"\\s*:\\s*(true|false)", RegexOptions.IgnoreCase);
+        if (m.Success)
+        {
+            return string.Equals(m.Groups[1].Value, "true", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return fallback;
+    }
+
+    private static int ReadInt(string json, string key, int fallback)
+    {
+        Match m = Regex.Match(json, $"\"{Regex.Escape(key)}\"\\s*:\\s*(-?\\d+)", RegexOptions.IgnoreCase);
+        if (m.Success && int.TryParse(m.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int val))
+        {
+            return val;
+        }
+
+        return fallback;
     }
 }

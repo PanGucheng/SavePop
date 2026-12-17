@@ -1,4 +1,5 @@
 using Microsoft.Win32;
+using SavePop.Core.Compat;
 
 namespace SavePop.Core.Services;
 
@@ -45,7 +46,7 @@ public sealed class RegistryAutoStartManager : IAutoStartManager
             if (enabled)
             {
                 string? exe = string.IsNullOrWhiteSpace(executablePath)
-                    ? Environment.ProcessPath
+                    ? RuntimeCompat.GetCurrentProcessPath()
                     : executablePath;
 
                 if (string.IsNullOrWhiteSpace(exe))

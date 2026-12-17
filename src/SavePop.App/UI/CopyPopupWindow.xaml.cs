@@ -5,6 +5,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
+using SavePop.Core.Compat;
 using SavePop.Core.Services;
 
 namespace SavePop.App.UI;
@@ -23,7 +24,7 @@ public partial class CopyPopupWindow : Window
     private const int WM_MOUSEACTIVATE = 0x0021;
     private const int MA_NOACTIVATE = 3;
 
-    private static readonly nint HWND_TOPMOST = new(-1);
+    private static readonly nint HWND_TOPMOST = (nint)(-1);
     private const uint SWP_NOSIZE = 0x0001;
     private const uint SWP_NOACTIVATE = 0x0010;
     private const uint SWP_SHOWWINDOW = 0x0040;
@@ -101,7 +102,7 @@ public partial class CopyPopupWindow : Window
 
     public void SetDisplayDurationSeconds(int seconds)
     {
-        _configuredDuration = TimeSpan.FromSeconds(Math.Clamp(seconds, 1, 30));
+        _configuredDuration = TimeSpan.FromSeconds(RuntimeCompat.Clamp(seconds, 1, 30));
     }
 
     public void SetCompactIconMode(bool enabled)
@@ -165,7 +166,7 @@ public partial class CopyPopupWindow : Window
         if (msg == WM_MOUSEACTIVATE)
         {
             handled = true;
-            return new nint(MA_NOACTIVATE);
+            return (nint)MA_NOACTIVATE;
         }
 
         return 0;

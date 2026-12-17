@@ -1,4 +1,5 @@
 using System.Text;
+using SavePop.Core.Compat;
 
 namespace SavePop.Core.Services;
 
@@ -26,7 +27,7 @@ public static class EdgePdfPathParser
     /// </summary>
     public static string? TryParseLocalPdfPath(string? omniboxValue)
     {
-        if (string.IsNullOrWhiteSpace(omniboxValue))
+        if (omniboxValue is null || string.IsNullOrWhiteSpace(omniboxValue))
         {
             return null;
         }
@@ -45,13 +46,13 @@ public static class EdgePdfPathParser
         int hashIdx = raw.IndexOf('#');
         if (hashIdx >= 0)
         {
-            raw = raw[..hashIdx];
+            raw = raw.Substring(0, hashIdx);
         }
 
         int queryIdx = raw.IndexOf('?');
         if (queryIdx >= 0)
         {
-            raw = raw[..queryIdx];
+            raw = raw.Substring(0, queryIdx);
         }
 
         string candidate;
@@ -69,7 +70,7 @@ public static class EdgePdfPathParser
         else
         {
             // Reject any other unknown URI scheme like "ms-edge://..."
-            if (raw.Contains("://", StringComparison.Ordinal))
+            if (RuntimeCompat.ContainsOrdinal(raw, "://"))
             {
                 return null;
             }
@@ -95,7 +96,7 @@ public static class EdgePdfPathParser
 
     private static string SafePercentDecode(string input)
     {
-        if (!input.Contains('%', StringComparison.Ordinal))
+        if (!RuntimeCompat.ContainsChar(input, '%'))
         {
             return input;
         }

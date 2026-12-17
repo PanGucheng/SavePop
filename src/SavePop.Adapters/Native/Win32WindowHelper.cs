@@ -202,7 +202,7 @@ public static class Win32WindowHelper
 
     public static List<(nint Hwnd, string ClassName)> FindChildWindowsByClasses(
         nint parentHwnd,
-        IReadOnlySet<string> targetClassNames)
+        HashSet<string> targetClassNames)
     {
         var visibleMatches = new List<(nint, string)>();
         var hiddenMatches = new List<(nint, string)>();
