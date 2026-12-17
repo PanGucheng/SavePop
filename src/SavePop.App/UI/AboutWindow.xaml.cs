@@ -143,9 +143,15 @@ public partial class AboutWindow : Window
         }
     }
 
+    private void InteractiveControl_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        // Stop bubbling to CardBorder so DragMove() does not swallow MouseLeftButtonUp
+        e.Handled = true;
+    }
+
     private void CardBorder_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ButtonState == MouseButtonState.Pressed)
+        if (!e.Handled && e.ButtonState == MouseButtonState.Pressed)
         {
             DragMove();
         }
