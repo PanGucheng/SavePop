@@ -36,14 +36,14 @@ function New-IconBitmap([int]$size) {
     $brush = [System.Drawing.Drawing2D.LinearGradientBrush]::new($p1, $p2, $c1, $c2)
     $g.FillPath($brush, $bgPath)
 
-    # Pixel-snapped crisp stroke & copy-sheets geometry matching AboutWindow icon
+    # Pixel-snapped crisp stroke & copy-sheets geometry with generous breathing margin inside the blue badge
     $stroke = switch ($size) {
-        16 { [float]1.45 }
-        20 { [float]1.7 }
-        24 { [float]2.0 }
-        32 { [float]2.5 }
-        40 { [float]3.0 }
-        default { [float][Math]::Max(2.0, $size * 0.075) }
+        16 { [float]1.35 }
+        20 { [float]1.6 }
+        24 { [float]1.85 }
+        32 { [float]2.3 }
+        40 { [float]2.8 }
+        default { [float][Math]::Max(1.8, $size * 0.066) }
     }
 
     # Snap coordinates to clean pixel centers at small sizes to prevent gray blur
@@ -52,19 +52,19 @@ function New-IconBitmap([int]$size) {
         return [float]$v
     }
 
-    # Front sheet (lower-left)
-    $fx = Snap ($pad + $w * 0.22)
-    $fy = Snap ($pad + $w * 0.36)
-    $fw = Snap ($w * 0.42)
-    $fh = Snap ($w * 0.44)
-    $fr = [float][Math]::Max(1.0, $w * 0.08)
+    # Front sheet (lower-left) with ~26-27% outer margin
+    $fx = Snap ($pad + $w * 0.27)
+    $fy = Snap ($pad + $w * 0.39)
+    $fw = Snap ($w * 0.35)
+    $fh = Snap ($w * 0.36)
+    $fr = [float][Math]::Max(1.0, $w * 0.075)
 
-    # Back sheet L-arm (upper-right, clean non-overlapping corner)
-    $bx1 = Snap ($pad + $w * 0.37)
-    $by1 = Snap ($pad + $w * 0.21)
-    $bx2 = Snap ($pad + $w * 0.78)
-    $by2 = Snap ($pad + $w * 0.64)
-    $br  = [float][Math]::Max(1.0, $w * 0.08)
+    # Back sheet L-arm (upper-right, clean non-overlapping corner) with ~26-27% outer margin
+    $bx1 = Snap ($pad + $w * 0.39)
+    $by1 = Snap ($pad + $w * 0.26)
+    $bx2 = Snap ($pad + $w * 0.73)
+    $by2 = Snap ($pad + $w * 0.62)
+    $br  = [float][Math]::Max(1.0, $w * 0.075)
 
     $penBack = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(225, 255, 255, 255), $stroke)
     $penBack.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
