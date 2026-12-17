@@ -1,11 +1,12 @@
-# SavePop 使用说明 (v1.0)
+# SavePop 使用说明 (v1.1)
 
-在 Microsoft Word、Excel、PowerPoint 桌面版中按 `Ctrl+S` 保存后，鼠标旁会出现「复制文件」浮窗。点击即可将该文档文件本身复制到系统剪贴板，随后在文件夹或支持附件的聊天框中按 `Ctrl+V` 直接粘贴。
+在 Microsoft Office（Word、Excel、PowerPoint）或 WPS Office（文字、表格、演示）桌面版中按 `Ctrl+S` 保存后，鼠标旁会出现「复制文件」浮窗。点击即可将该文档文件本身复制到系统剪贴板，随后在文件夹或支持附件的聊天框中按 `Ctrl+V` 直接粘贴。
 
 ## 运行环境
 
 - Windows 11 x64（兼容 Windows 10 x64）
 - Microsoft Word、Excel、PowerPoint 桌面版（已在本机 Office 2021 家庭和学生版 x64 实测验证）
+- WPS 文字、表格、演示桌面版（已在本机 WPS 商业版 12.1.0.29690 实测验证，支持多标签页与多组件/整合窗口）
 - 独立单文件 `dist/SavePop.exe`，免安装、无需额外运行库、无需安装 .NET SDK、不需要管理员权限
 
 ## 快速上手

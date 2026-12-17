@@ -1,8 +1,8 @@
-# SavePop v1.0 验收与测试报告
+# SavePop v1.1 验收与测试报告
 
 - **测试日期**：2026-12-17
-- **测试环境**：Windows 11 专业版 x64，16 逻辑核心，.NET SDK 10.0.405，Microsoft Office 家庭和学生版 2021 x64（Word / Excel / PowerPoint）
-- **发布产物**：`dist/SavePop.exe`（win-x64 自包含单文件，大小 **71.99 MB**，`PublishSingleFile=true`，`IncludeNativeLibrariesForSelfExtract=true`，`PublishTrimmed=false`）
+- **测试环境**：Windows 11 专业版 x64，16 逻辑核心，.NET SDK 10.0.405，Microsoft Office 家庭和学生版 2021 x64（Word / Excel / PowerPoint），WPS 商业版 12.1.0.29690（文字 / 表格 / 演示）
+- **发布产物**：`dist/SavePop.exe`（win-x64 自包含单文件，`PublishSingleFile=true`，`IncludeNativeLibrariesForSelfExtract=true`，`PublishTrimmed=false`）
 
 ---
 
@@ -19,7 +19,10 @@
 | `OfficeWordP1IntegrationTests` | 1 | 通过 | 真机 Word 2021：同时打开 3 个窗口（两个不同中文/空格目录下的**同名** `同名 报告.docx` + 1 个未保存文档），通过 `_WwG` + `AccessibleObjectFromWindow(OBJID_NATIVEOM)` 准确区分路径与身份；修改→`Saved=false`→保存→`Saved=true`；剪贴板复制延迟 < 200ms 且粘贴后字节级一致；退出后零残留 `WINWORD` 进程 |
 | `OfficeExcelAndPptP4IntegrationTests` (Excel) | 1 | 通过 | 真机 Excel 2021：双实例同时打开不同中文/空格目录下的**同名** `同名 报表.xlsx` + 1 个未保存工作簿，通过 `EXCEL7` + `OBJID_NATIVEOM` 准确区分；修改/保存状态流转；剪贴板复制延迟 < 200ms 且粘贴后字节级一致；退出后零残留 `EXCEL` 进程 |
 | `OfficeExcelAndPptP4IntegrationTests` (PowerPoint) | 1 | 通过 | 真机 PowerPoint 2021：同时打开 3 个窗口（不同中文/空格目录下的**同名** `同名 汇报.pptx` + 1 个未保存演示文稿），通过 `mdiClass` + `OBJID_NATIVEOM` 准确区分；修改/保存状态流转；剪贴板复制延迟 < 200ms 且粘贴后字节级一致；退出后零残留 `POWERPNT` 进程 |
-| **合计** | **31** | **31/31 通过** | **0 失败，0 跳过，0 编译警告** |
+| `WpsIntegrationTests` (WPS 文字) | 1 | 通过 | 真机 WPS 12.1：同窗口多标签页打开不同中文/空格目录下的**同名** `同名 报告.docx`，按 Z-Order 准确识别当前激活标签并跟随标签切换；自动展开 WPS 返回的 8.3 短路径为长路径；修改/保存状态、未保存文档识别及 `< 200ms` 剪贴板粘贴字节一致性全部通过 |
+| `WpsIntegrationTests` (WPS 表格) | 1 | 通过 | 真机 WPS 12.1：`XLMAIN` + `EXCEL7` 识别真实路径、修改/保存状态、未保存工作簿及剪贴板复制粘贴字节一致性通过 |
+| `WpsIntegrationTests` (WPS 演示) | 1 | 通过 | 真机 WPS 12.1：`PP12FrameClass` + `mdiClass` 识别真实路径、修改/保存状态、未保存演示文稿及剪贴板复制粘贴字节一致性通过 |
+| **合计** | **34** | **34/34 通过** | **0 失败，0 跳过，0 编译警告** |
 
 ---
 
@@ -45,7 +48,8 @@
 2. **Excel 同名文件引擎限制**：单个 `EXCEL.EXE` 进程本身不允许同时打开两个同名工作簿（即使位于不同目录）；跨独立 `EXCEL.EXE` 实例打开不同目录同名工作簿时，SavePop 可准确按窗口句柄与真实 `FullName` 区分。
 3. **纯云端路径不弹窗**：若 Office 文档的 `FullName` 为 `http://` / `https://` 等纯云端地址而非本地磁盘或 UNC 路径，按设计不猜测本地路径、不触发弹窗。
 4. **单文件首次解压**：因启用 `IncludeNativeLibrariesForSelfExtract=true`，单文件 EXE 首次运行时会将少量原生依赖解压至系统临时目录（`%TEMP%\.net\SavePop`），属 .NET 单文件自包含正常机制。
-5. **后续版本范围**：WPS 文字/表格/演示（v1.1）与 SumatraPDF / VS Code（v1.2）未纳入首版范围。
+5. **WPS 多标签页与 8.3 短路径**：WPS 同窗口多标签页下多个 `_WwG` 均返回 `IsWindowVisible=true`，实测通过 `EnumChildWindows` Z-Order 首位即可准确锁定当前激活标签，并在点击前再次核对 `DocumentIdentity` 防止切标签误复制；WPS 返回的 8.3 短路径（如 `PANGUC~1`）已通过 `GetLongPathNameW` 自动规范化为完整长路径。
+6. **Edge 本地 PDF 实机探测结论（待定是否纳入 v1.2）**：本机 Edge 实测可通过 Windows UI Automation 定位语言无关控件 `ClassName=OmniboxViewViews` 读取当前活动标签页地址（耗时约 116ms，需对 `%20` 等 URL 编码做反解码并检查 `HasKeyboardFocus=false` 避开编辑地址栏）；Edge 打开本地 PDF 时允许共享读取；但 Edge 内置 PDF 查看器未向原生 UIA 暴露保存按钮/脏状态，无法像 Office/WPS COM 那样精确读取 `Saved` 属性。
 
 ---
 
