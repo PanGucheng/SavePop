@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SavePop.Adapters/SavePop.Adapters.csproj" />
+    <Project Path="src/SavePop.App/SavePop.App.csproj" />
+    <Project Path="src/SavePop.Core/SavePop.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SavePop.Core.Tests/SavePop.Core.Tests.csproj" />
+  </Folder>
+</Solution>
