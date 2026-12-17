@@ -13,6 +13,7 @@ public partial class CopyPopupWindow : Window
 {
     private const double CardWidthDip = 112.0;
     private const double CardHeightDip = 38.0;
+    private const double CompactCardSizeDip = 36.0;
     private const double ShadowMarginDip = 10.0;
     private const double CursorOffsetDip = 16.0;
 
@@ -40,6 +41,8 @@ public partial class CopyPopupWindow : Window
     private bool _isBusyCopying;
     private bool _isDarkTheme;
     private bool _isHiding;
+    private bool _compactIconMode;
+    private CopyFeedbackAnimationMode _copyFeedbackAnimation = CopyFeedbackAnimationMode.RingSweep;
 
     public CopyPopupWindow()
     {
@@ -51,12 +54,97 @@ public partial class CopyPopupWindow : Window
         ApplyTheme(ThemeDetector.IsDarkMode());
     }
 
-    public event Func<PopupTarget, Task>? CopyRequested;
+    public event Func<PopupTarget, bool, Task>? CopyRequested;
     public event Action? PopupHidden;
+
+    public bool IsInReadyState =>
+        IsVisible && !_isInResultState && !_isBusyCopying && !_isHiding && _currentTarget is not null;
+
+    public bool IsScreenPointInsideCard(int screenX, int screenY)
+    {
+        if (!IsVisible || CardBorder.ActualWidth <= 0 || CardBorder.ActualHeight <= 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            System.Windows.Point topLeft = CardBorder.PointToScreen(new System.Windows.Point(0, 0));
+            System.Windows.Point bottomRight = CardBorder.PointToScreen(
+                new System.Windows.Point(CardBorder.ActualWidth, CardBorder.ActualHeight));
+
+            return screenX >= topLeft.X && screenX <= bottomRight.X &&
+                   screenY >= topLeft.Y && screenY <= bottomRight.Y;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public async Task TriggerQuickCopyAsync(PopupTarget target)
+    {
+        if (!IsInReadyState || _currentTarget is null || _currentTarget.RequestId != target.RequestId)
+        {
+            return;
+        }
+
+        _isPressed = false;
+        _isBusyCopying = true;
+        _autoHideTimer.Stop();
+
+        if (CopyRequested is not null)
+        {
+            await CopyRequested.Invoke(target, true);
+        }
+    }
 
     public void SetDisplayDurationSeconds(int seconds)
     {
         _configuredDuration = TimeSpan.FromSeconds(Math.Clamp(seconds, 1, 30));
+    }
+
+    public void SetCompactIconMode(bool enabled)
+    {
+        _compactIconMode = enabled;
+        ApplyLayoutMode();
+    }
+
+    public void SetCopyFeedbackAnimation(CopyFeedbackAnimationMode mode)
+    {
+        _copyFeedbackAnimation = mode;
+    }
+
+    private void ApplyLayoutMode()
+    {
+        if (_compactIconMode)
+        {
+            CardBorder.MinWidth = CompactCardSizeDip;
+            CardBorder.Width = CompactCardSizeDip;
+            CardBorder.Height = CompactCardSizeDip;
+            CardBorder.Padding = new Thickness(0);
+
+            var noMargin = new Thickness(0);
+            CopyIconCanvas.Margin = noMargin;
+            CheckIconCanvas.Margin = noMargin;
+            PaymentBadgeCanvas.Margin = noMargin;
+            ErrorIconCanvas.Margin = noMargin;
+            LabelText.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            CardBorder.MinWidth = CardWidthDip;
+            CardBorder.Width = double.NaN;
+            CardBorder.Height = CardHeightDip;
+            CardBorder.Padding = new Thickness(12, 0, 14, 0);
+
+            var iconMargin = new Thickness(0, 0, 7, 0);
+            CopyIconCanvas.Margin = iconMargin;
+            CheckIconCanvas.Margin = iconMargin;
+            PaymentBadgeCanvas.Margin = iconMargin;
+            ErrorIconCanvas.Margin = iconMargin;
+            LabelText.Visibility = Visibility.Visible;
+        }
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -92,14 +180,17 @@ public partial class CopyPopupWindow : Window
         _isHiding = false;
 
         ApplyTheme(ThemeDetector.IsDarkMode());
+        ApplyLayoutMode();
         SetVisualReadyState();
 
         // Cancel any running fade-out animation
         BeginAnimation(OpacityProperty, null);
 
+        double cardW = _compactIconMode ? CompactCardSizeDip : CardWidthDip;
+        double cardH = _compactIconMode ? CompactCardSizeDip : CardHeightDip;
         PopupPhysicalPlacement placement = PopupPositioner.ComputePlacementNearCursor(
-            CardWidthDip,
-            CardHeightDip,
+            cardW,
+            cardH,
             ShadowMarginDip,
             CursorOffsetDip);
 
@@ -107,9 +198,11 @@ public partial class CopyPopupWindow : Window
         var helper = new WindowInteropHelper(this);
         nint hwnd = helper.EnsureHandle();
 
+        // Instant appearance (no fade-in) for maximum responsiveness
+        Opacity = 1.0;
+
         if (!IsVisible)
         {
-            Opacity = 0;
             ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             Visibility = Visibility.Visible;
         }
@@ -123,13 +216,6 @@ public partial class CopyPopupWindow : Window
             0,
             SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
 
-        // Subtle fade-in
-        var fadeIn = new DoubleAnimation(Opacity, 1.0, TimeSpan.FromMilliseconds(120))
-        {
-            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
-        };
-        BeginAnimation(OpacityProperty, fadeIn);
-
         StartAutoHideCountdown(_configuredDuration);
     }
 
@@ -139,9 +225,19 @@ public partial class CopyPopupWindow : Window
         _isBusyCopying = false;
         _isHiding = false;
 
+        // Lock current pill width in text mode so transitioning "复制文件" -> "已复制" never jumps horizontally
+        if (!_compactIconMode && CardBorder.ActualWidth > 0)
+        {
+            CardBorder.Width = CardBorder.ActualWidth;
+        }
+
         CopyIconCanvas.Visibility = Visibility.Collapsed;
         ErrorIconCanvas.Visibility = Visibility.Collapsed;
-        CheckIconCanvas.Visibility = Visibility.Visible;
+
+        bool useRingBadge = _copyFeedbackAnimation == CopyFeedbackAnimationMode.RingSweep;
+        CheckIconCanvas.Visibility = useRingBadge ? Visibility.Collapsed : Visibility.Visible;
+        PaymentBadgeCanvas.Visibility = useRingBadge ? Visibility.Visible : Visibility.Collapsed;
+
         LabelText.Text = text;
         CardBorder.Cursor = System.Windows.Input.Cursors.Arrow;
 
@@ -153,7 +249,140 @@ public partial class CopyPopupWindow : Window
         LabelText.Foreground = new SolidColorBrush(green);
 
         UpdateCardSurface(isHover: false);
-        StartAutoHideCountdown(TimeSpan.FromMilliseconds(800), ignoreHover: true);
+        PlaySuccessFeedbackAnimation();
+        StartAutoHideCountdown(TimeSpan.FromMilliseconds(useRingBadge ? 850 : 800), ignoreHover: true);
+    }
+
+    private void ResetSuccessVisualAnimations()
+    {
+        CheckIconCanvas.BeginAnimation(OpacityProperty, null);
+        CheckIconCanvas.Opacity = 1.0;
+
+        CheckIconScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        CheckIconScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        CheckIconScale.ScaleX = 1.0;
+        CheckIconScale.ScaleY = 1.0;
+
+        CheckIconPath.BeginAnimation(System.Windows.Shapes.Shape.StrokeDashOffsetProperty, null);
+        CheckIconPath.StrokeDashArray = null;
+        CheckIconPath.StrokeDashOffset = 0;
+
+        RingSweepPath.BeginAnimation(System.Windows.Shapes.Shape.StrokeDashOffsetProperty, null);
+        RingSweepPath.StrokeDashArray = null;
+        RingSweepPath.StrokeDashOffset = 0;
+
+        BadgeCheckPath.BeginAnimation(System.Windows.Shapes.Shape.StrokeDashOffsetProperty, null);
+        BadgeCheckPath.StrokeDashArray = null;
+        BadgeCheckPath.StrokeDashOffset = 0;
+
+        BadgeCoreScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        BadgeCoreScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        BadgeCoreScale.ScaleX = 1.0;
+        BadgeCoreScale.ScaleY = 1.0;
+
+        LabelText.BeginAnimation(OpacityProperty, null);
+        LabelText.Opacity = 1.0;
+
+        LabelTranslate.BeginAnimation(TranslateTransform.YProperty, null);
+        LabelTranslate.Y = 0;
+    }
+
+    private void PlaySuccessFeedbackAnimation()
+    {
+        ResetSuccessVisualAnimations();
+
+        if (_copyFeedbackAnimation == CopyFeedbackAnimationMode.None)
+        {
+            return;
+        }
+
+        if (_copyFeedbackAnimation == CopyFeedbackAnimationMode.RingSweep)
+        {
+            PlayRingSweepAnimation();
+            return;
+        }
+
+        if (_copyFeedbackAnimation == CopyFeedbackAnimationMode.ScaleFade)
+        {
+            // Minimal Fluent-style scale-in + fade (~90ms)
+            var scaleAnim = new DoubleAnimation(0.70, 1.0, TimeSpan.FromMilliseconds(90))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            CheckIconScale.BeginAnimation(ScaleTransform.ScaleXProperty, scaleAnim);
+            CheckIconScale.BeginAnimation(ScaleTransform.ScaleYProperty, scaleAnim);
+
+            var fadeAnim = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(90))
+            {
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+            };
+            CheckIconCanvas.BeginAnimation(OpacityProperty, fadeAnim);
+
+            if (!_compactIconMode)
+            {
+                var textFade = new DoubleAnimation(0.25, 1.0, TimeSpan.FromMilliseconds(85))
+                {
+                    EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+                };
+                LabelText.BeginAnimation(OpacityProperty, textFade);
+            }
+        }
+    }
+
+    private void PlayRingSweepAnimation()
+    {
+        System.Windows.Media.Color trackGray = _isDarkTheme
+            ? System.Windows.Media.Color.FromRgb(82, 88, 102)
+            : System.Windows.Media.Color.FromRgb(218, 222, 228);
+
+        System.Windows.Media.Color green = _isDarkTheme
+            ? System.Windows.Media.Color.FromRgb(34, 197, 94)
+            : System.Windows.Media.Color.FromRgb(22, 163, 74);
+
+        RingTrackEllipse.Stroke = new SolidColorBrush(trackGray);
+        RingSweepPath.Stroke = new SolidColorBrush(green);
+        RingSweepPath.StrokeDashArray = new DoubleCollection { 41.0, 41.0 };
+        RingSweepPath.StrokeDashOffset = 41.0;
+
+        var ringSweep = new DoubleAnimation(41.0, 0.0, TimeSpan.FromMilliseconds(145))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
+        };
+        RingSweepPath.BeginAnimation(System.Windows.Shapes.Shape.StrokeDashOffsetProperty, ringSweep);
+
+        BadgeCheckPath.Stroke = new SolidColorBrush(green);
+        BadgeCheckPath.StrokeDashArray = new DoubleCollection { 10.0, 10.0 };
+        BadgeCheckPath.StrokeDashOffset = 10.0;
+
+        var checkDraw = new DoubleAnimation(10.0, 0.0, TimeSpan.FromMilliseconds(135))
+        {
+            BeginTime = TimeSpan.FromMilliseconds(15),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        BadgeCheckPath.BeginAnimation(System.Windows.Shapes.Shape.StrokeDashOffsetProperty, checkDraw);
+
+        var subtlePop = new DoubleAnimationUsingKeyFrames();
+        subtlePop.KeyFrames.Add(new DiscreteDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+        subtlePop.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(140))));
+        subtlePop.KeyFrames.Add(new EasingDoubleKeyFrame(1.06, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(180)))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        });
+        subtlePop.KeyFrames.Add(new EasingDoubleKeyFrame(1.0, KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(230)))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        });
+        BadgeCoreScale.BeginAnimation(ScaleTransform.ScaleXProperty, subtlePop);
+        BadgeCoreScale.BeginAnimation(ScaleTransform.ScaleYProperty, subtlePop);
+
+        if (!_compactIconMode)
+        {
+            var textFade = new DoubleAnimation(0.25, 1.0, TimeSpan.FromMilliseconds(100))
+            {
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+            };
+            LabelText.BeginAnimation(OpacityProperty, textFade);
+        }
     }
 
     public void ShowFailureResult(string text)
@@ -164,6 +393,7 @@ public partial class CopyPopupWindow : Window
 
         CopyIconCanvas.Visibility = Visibility.Collapsed;
         CheckIconCanvas.Visibility = Visibility.Collapsed;
+        PaymentBadgeCanvas.Visibility = Visibility.Collapsed;
         ErrorIconCanvas.Visibility = Visibility.Visible;
         LabelText.Text = string.IsNullOrWhiteSpace(text) ? "无法复制" : text;
         CardBorder.Cursor = System.Windows.Input.Cursors.Arrow;
@@ -196,7 +426,7 @@ public partial class CopyPopupWindow : Window
         }
     }
 
-    private void FadeOutAndHide()
+    public void FadeOutAndHide()
     {
         if (!IsVisible || _isHiding)
         {
@@ -204,9 +434,10 @@ public partial class CopyPopupWindow : Window
         }
 
         _isHiding = true;
+        _currentTarget = null;
         _autoHideTimer.Stop();
 
-        var fadeOut = new DoubleAnimation(Opacity, 0.0, TimeSpan.FromMilliseconds(150))
+        var fadeOut = new DoubleAnimation(Opacity, 0.0, TimeSpan.FromMilliseconds(25))
         {
             EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn }
         };
@@ -222,8 +453,10 @@ public partial class CopyPopupWindow : Window
 
     private void SetVisualReadyState()
     {
+        ResetSuccessVisualAnimations();
         CopyIconCanvas.Visibility = Visibility.Visible;
         CheckIconCanvas.Visibility = Visibility.Collapsed;
+        PaymentBadgeCanvas.Visibility = Visibility.Collapsed;
         ErrorIconCanvas.Visibility = Visibility.Collapsed;
         LabelText.Text = "复制文件";
         CardBorder.Cursor = System.Windows.Input.Cursors.Hand;
@@ -349,7 +582,7 @@ public partial class CopyPopupWindow : Window
         PopupTarget target = _currentTarget;
         if (CopyRequested is not null)
         {
-            await CopyRequested.Invoke(target);
+            await CopyRequested.Invoke(target, false);
         }
     }
 

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -65,6 +66,8 @@ public static class Win32WindowHelper
         return pid;
     }
 
+    private static readonly ConcurrentDictionary<uint, string> ProcessNameCache = new();
+
     public static string GetWindowProcessName(nint hwnd)
     {
         uint pid = GetWindowProcessId(hwnd);
@@ -73,10 +76,22 @@ public static class Win32WindowHelper
             return string.Empty;
         }
 
+        if (ProcessNameCache.TryGetValue(pid, out string? cached))
+        {
+            return cached;
+        }
+
         try
         {
             using Process proc = Process.GetProcessById((int)pid);
-            return proc.ProcessName;
+            string name = proc.ProcessName;
+            if (ProcessNameCache.Count > 128)
+            {
+                ProcessNameCache.Clear();
+            }
+
+            ProcessNameCache[pid] = name;
+            return name;
         }
         catch
         {

@@ -12,9 +12,11 @@
     <RootNamespace>SavePop.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\..\assets\savepop.ico</ApplicationIcon>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
+    <Authors>Cider</Authors>
     <Product>SavePop</Product>
-    <Description>Office Ctrl+S 保存后一键复制文件的轻量级桌面工具</Description>
+    <Description>在 Word / Excel / PowerPoint / WPS 与 Edge 本地 PDF 中 Ctrl+S 保存后快速复制文件的轻量级 Windows 桌面工具</Description>
+    <RepositoryUrl>https://github.com/PanGucheng/SavePop</RepositoryUrl>
     <PublishTrimmed>false</PublishTrimmed>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
@@ -22,6 +24,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="..\..\assets\savepop.ico" LogicalName="SavePop.App.savepop.ico" />
+    <EmbeddedResource Include="..\..\assets\cider-avatar.jpg" LogicalName="SavePop.App.cider-avatar.jpg" />
   </ItemGroup>
 
   <ItemGroup>

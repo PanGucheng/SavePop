@@ -16,6 +16,10 @@ public class SettingsAndGuardsTests
             AppSettings loaded = store.Load();
 
             Assert.True(loaded.PopupEnabled);
+            Assert.True(loaded.CtrlCCopyEnabled);
+            Assert.True(loaded.CtrlCOverrideSelection);
+            Assert.False(loaded.CompactIconMode);
+            Assert.Equal(CopyFeedbackAnimationMode.RingSweep, loaded.CopyFeedbackAnimation);
             Assert.Equal(3, loaded.DisplayDurationSeconds);
             Assert.False(loaded.AutoStart);
             Assert.False(File.Exists(filePath));
@@ -42,6 +46,10 @@ public class SettingsAndGuardsTests
             store.Save(new AppSettings
             {
                 PopupEnabled = false,
+                CtrlCCopyEnabled = false,
+                CtrlCOverrideSelection = false,
+                CompactIconMode = true,
+                CopyFeedbackAnimation = CopyFeedbackAnimationMode.ScaleFade,
                 DisplayDurationSeconds = 5,
                 AutoStart = true
             });
@@ -49,6 +57,10 @@ public class SettingsAndGuardsTests
             Assert.True(File.Exists(filePath));
             AppSettings loaded = store.Load();
             Assert.False(loaded.PopupEnabled);
+            Assert.False(loaded.CtrlCCopyEnabled);
+            Assert.False(loaded.CtrlCOverrideSelection);
+            Assert.True(loaded.CompactIconMode);
+            Assert.Equal(CopyFeedbackAnimationMode.ScaleFade, loaded.CopyFeedbackAnimation);
             Assert.Equal(5, loaded.DisplayDurationSeconds);
             Assert.True(loaded.AutoStart);
 

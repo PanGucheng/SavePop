@@ -17,13 +17,21 @@ public sealed class Win32InputAndWindowMonitor : IInputAndWindowMonitor
     private const nint HWND_MESSAGE = -3;
 
     private const ushort HID_USAGE_PAGE_GENERIC = 0x01;
+    private const ushort HID_USAGE_GENERIC_MOUSE = 0x02;
     private const ushort HID_USAGE_GENERIC_KEYBOARD = 0x06;
     private const uint RIDEV_INPUTSINK = 0x00000100;
     private const uint RIDEV_REMOVE = 0x00000001;
     private const uint RID_INPUT = 0x10000003;
+    private const uint RIM_TYPEMOUSE = 0;
     private const uint RIM_TYPEKEYBOARD = 1;
     private const ushort RI_KEY_BREAK = 0x0001;
+    private const ushort RI_MOUSE_LEFT_BUTTON_DOWN = 0x0001;
+    private const ushort RI_MOUSE_RIGHT_BUTTON_DOWN = 0x0004;
+    private const ushort RI_MOUSE_MIDDLE_BUTTON_DOWN = 0x0010;
+    private const ushort RI_MOUSE_ANY_BUTTON_DOWN =
+        RI_MOUSE_LEFT_BUTTON_DOWN | RI_MOUSE_RIGHT_BUTTON_DOWN | RI_MOUSE_MIDDLE_BUTTON_DOWN;
 
+    private const ushort VK_C = 0x43;
     private const ushort VK_S = 0x53;
     private const ushort VK_ESCAPE = 0x1B;
     private const int VK_SHIFT = 0x10;
@@ -57,12 +65,15 @@ public sealed class Win32InputAndWindowMonitor : IInputAndWindowMonitor
     private ushort _classAtom;
     private string? _className;
     private bool _sKeyDown;
+    private bool _cKeyDown;
     private volatile bool _startedFlag;
     private volatile bool _disposed;
 
     public event Action<nint>? SaveShortcutPressed;
+    public event Action? CopyShortcutPressed;
     public event Action? EscapePressed;
     public event Action? TypingActivityDetected;
+    public event Action<int, int>? MouseButtonPressed;
     public event Action<nint>? ForegroundWindowChanged;
     public event Action<nint>? WindowClosedOrMinimized;
 
@@ -223,6 +234,17 @@ public sealed class Win32InputAndWindowMonitor : IInputAndWindowMonitor
         }
 
         RAWINPUTHEADER* header = (RAWINPUTHEADER*)buffer;
+        if (header->dwType == RIM_TYPEMOUSE)
+        {
+            RAWMOUSE* mouse = (RAWMOUSE*)(buffer + headerSize);
+            if ((mouse->usButtonFlags & RI_MOUSE_ANY_BUTTON_DOWN) != 0 && GetCursorPos(out POINT pt))
+            {
+                MouseButtonPressed?.Invoke(pt.X, pt.Y);
+            }
+
+            return;
+        }
+
         if (header->dwType != RIM_TYPEKEYBOARD)
         {
             return;
@@ -254,6 +276,28 @@ public sealed class Win32InputAndWindowMonitor : IInputAndWindowMonitor
                     {
                         SaveShortcutPressed?.Invoke(root);
                     }
+                }
+
+                return;
+            }
+        }
+
+        if (vkey == VK_C)
+        {
+            if (isKeyUp)
+            {
+                _cKeyDown = false;
+                return;
+            }
+
+            bool wasDown = _cKeyDown;
+            _cKeyDown = true;
+
+            if (IsPlainCtrlPressed())
+            {
+                if (!wasDown)
+                {
+                    CopyShortcutPressed?.Invoke();
                 }
 
                 return;
@@ -331,28 +375,48 @@ public sealed class Win32InputAndWindowMonitor : IInputAndWindowMonitor
 
     private static void RegisterKeyboardRawInput(nint targetHwnd)
     {
-        var rid = new RAWINPUTDEVICE
-        {
-            usUsagePage = HID_USAGE_PAGE_GENERIC,
-            usUsage = HID_USAGE_GENERIC_KEYBOARD,
-            dwFlags = RIDEV_INPUTSINK,
-            hwndTarget = targetHwnd
-        };
+        RAWINPUTDEVICE[] devices =
+        [
+            new RAWINPUTDEVICE
+            {
+                usUsagePage = HID_USAGE_PAGE_GENERIC,
+                usUsage = HID_USAGE_GENERIC_KEYBOARD,
+                dwFlags = RIDEV_INPUTSINK,
+                hwndTarget = targetHwnd
+            },
+            new RAWINPUTDEVICE
+            {
+                usUsagePage = HID_USAGE_PAGE_GENERIC,
+                usUsage = HID_USAGE_GENERIC_MOUSE,
+                dwFlags = RIDEV_INPUTSINK,
+                hwndTarget = targetHwnd
+            }
+        ];
 
-        _ = RegisterRawInputDevices([rid], 1, (uint)Marshal.SizeOf<RAWINPUTDEVICE>());
+        _ = RegisterRawInputDevices(devices, (uint)devices.Length, (uint)Marshal.SizeOf<RAWINPUTDEVICE>());
     }
 
     private static void UnregisterKeyboardRawInput()
     {
-        var rid = new RAWINPUTDEVICE
-        {
-            usUsagePage = HID_USAGE_PAGE_GENERIC,
-            usUsage = HID_USAGE_GENERIC_KEYBOARD,
-            dwFlags = RIDEV_REMOVE,
-            hwndTarget = 0
-        };
+        RAWINPUTDEVICE[] devices =
+        [
+            new RAWINPUTDEVICE
+            {
+                usUsagePage = HID_USAGE_PAGE_GENERIC,
+                usUsage = HID_USAGE_GENERIC_KEYBOARD,
+                dwFlags = RIDEV_REMOVE,
+                hwndTarget = 0
+            },
+            new RAWINPUTDEVICE
+            {
+                usUsagePage = HID_USAGE_PAGE_GENERIC,
+                usUsage = HID_USAGE_GENERIC_MOUSE,
+                dwFlags = RIDEV_REMOVE,
+                hwndTarget = 0
+            }
+        ];
 
-        _ = RegisterRawInputDevices([rid], 1, (uint)Marshal.SizeOf<RAWINPUTDEVICE>());
+        _ = RegisterRawInputDevices(devices, (uint)devices.Length, (uint)Marshal.SizeOf<RAWINPUTDEVICE>());
     }
 
     public void Dispose()
@@ -436,6 +500,26 @@ public sealed class Win32InputAndWindowMonitor : IInputAndWindowMonitor
     }
 
     [StructLayout(LayoutKind.Sequential)]
+    private struct POINT
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Explicit)]
+    private struct RAWMOUSE
+    {
+        [FieldOffset(0)] public ushort usFlags;
+        [FieldOffset(4)] public uint ulButtons;
+        [FieldOffset(4)] public ushort usButtonFlags;
+        [FieldOffset(6)] public ushort usButtonData;
+        [FieldOffset(8)] public uint ulRawButtons;
+        [FieldOffset(12)] public int lLastX;
+        [FieldOffset(16)] public int lLastY;
+        [FieldOffset(20)] public uint ulExtraInformation;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     private struct RAWKEYBOARD
     {
         public ushort MakeCode;
@@ -496,6 +580,9 @@ public sealed class Win32InputAndWindowMonitor : IInputAndWindowMonitor
 
     [DllImport("user32.dll")]
     private static extern uint GetRawInputData(nint hRawInput, uint uiCommand, nint pData, ref uint pcbSize, uint cbSizeHeader);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out POINT lpPoint);
 
     [DllImport("user32.dll")]
     private static extern short GetAsyncKeyState(int vKey);

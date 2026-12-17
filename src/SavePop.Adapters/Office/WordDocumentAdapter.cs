@@ -96,6 +96,7 @@ public sealed class WordDocumentAdapter : IDocumentAdapter
             bool isReadOnly = ComHelper.GetBoolProperty(docObj, "ReadOnly");
 
             int bgSavingStatus = 0;
+            bool hasActiveSelection = false;
             if (appObj is not null)
             {
                 try
@@ -106,6 +107,8 @@ public sealed class WordDocumentAdapter : IDocumentAdapter
                 {
                     bgSavingStatus = 0;
                 }
+
+                hasActiveSelection = TryReadWordHasActiveSelection(appObj);
             }
 
             bool isLocal = LocalPathValidator.IsValidLocalFilePath(fullName, dirPath);
@@ -123,7 +126,8 @@ public sealed class WordDocumentAdapter : IDocumentAdapter
                 IsBackgroundSaving: bgSavingStatus > 0,
                 IsLocalFile: isLocal,
                 IsReadOnly: isReadOnly,
-                CapturedAtUtc: DateTimeOffset.UtcNow);
+                CapturedAtUtc: DateTimeOffset.UtcNow,
+                HasActiveSelection: hasActiveSelection);
 
             return DocumentQueryResult.Ok(snapshot);
         }
@@ -140,6 +144,31 @@ public sealed class WordDocumentAdapter : IDocumentAdapter
             ComHelper.SafeReleaseComObject(appObj);
             ComHelper.SafeReleaseComObject(docObj);
             ComHelper.SafeReleaseComObject(windowObj);
+        }
+    }
+
+    private static bool TryReadWordHasActiveSelection(object appObj)
+    {
+        object? selObj = null;
+        try
+        {
+            selObj = ComHelper.GetProperty(appObj, "Selection");
+            if (selObj is null)
+            {
+                return false;
+            }
+
+            // wdNoSelection = 0, wdSelectionIP = 1 (blinking caret only, nothing selected)
+            int selType = ComHelper.GetInt32Property(selObj, "Type", 1);
+            return selType is not (0 or 1);
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            ComHelper.SafeReleaseComObject(selObj);
         }
     }
 

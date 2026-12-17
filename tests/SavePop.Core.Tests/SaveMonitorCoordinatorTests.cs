@@ -424,6 +424,117 @@ public class SaveMonitorCoordinatorTests
         Assert.Contains(PopupDismissReason.TypingActivity, reasons);
     }
 
+    [Fact]
+    public async Task OutsideClick_DismissesVisiblePopupImmediately()
+    {
+        const nint hwnd = 1010;
+        string path = @"C:\Docs\点外隐藏.docx";
+        var fakeQuery = new FakeDocumentQueryService(hwnd)
+        {
+            QueryHandler = _ => DocumentQueryResult.Ok(MakeSnapshot(hwnd, path, isSaved: true))
+        };
+
+        using var coordinator = new SaveMonitorCoordinator(
+            fakeQuery,
+            new FakeClipboardService(),
+            FastOptions,
+            AlwaysReadable);
+
+        var ready = new TaskCompletionSource<PopupTarget>();
+        var dismissed = new TaskCompletionSource<PopupDismissReason>();
+        coordinator.PopupReady += t => ready.TrySetResult(t);
+        coordinator.PopupDismissRequested += r => dismissed.TrySetResult(r);
+
+        coordinator.OnSaveShortcutPressed(hwnd);
+        _ = await ready.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        coordinator.OnOutsideClickDetected();
+        PopupDismissReason reason = await dismissed.Task.WaitAsync(TimeSpan.FromSeconds(1));
+        Assert.Equal(PopupDismissReason.OutsideClick, reason);
+    }
+
+    [Fact]
+    public async Task CtrlCShortcut_WordRespectsSelection_ExcelAndEdgePdfTakeOverAggressively()
+    {
+        const nint hwndWord = 1011;
+        string wordPath = @"C:\Docs\文字.docx";
+        bool wordHasSelection = true;
+
+        var wordQuery = new FakeDocumentQueryService(hwndWord)
+        {
+            QueryHandler = _ => DocumentQueryResult.Ok(
+                MakeSnapshot(hwndWord, wordPath, isSaved: true, kind: OfficeAppKind.Word) with
+                {
+                    HasActiveSelection = wordHasSelection
+                })
+        };
+        var clipboard = new FakeClipboardService();
+        var fastCtrlCOptions = FastOptions with { CtrlCClipboardSettleDelay = TimeSpan.FromMilliseconds(15) };
+
+        using var wordCoord = new SaveMonitorCoordinator(wordQuery, clipboard, fastCtrlCOptions, AlwaysReadable);
+        var ready = new TaskCompletionSource<PopupTarget>();
+        var quickCopy = new TaskCompletionSource<PopupTarget>();
+        wordCoord.PopupReady += t => ready.TrySetResult(t);
+        wordCoord.QuickCopyRequested += t => quickCopy.TrySetResult(t);
+
+        wordCoord.OnSaveShortcutPressed(hwndWord);
+        PopupTarget wordTarget = await ready.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        wordCoord.OnCopyShortcutPressed();
+        PopupTarget qcTarget = await quickCopy.Task.WaitAsync(TimeSpan.FromSeconds(1));
+        Assert.Equal(wordTarget.RequestId, qcTarget.RequestId);
+
+        // Default CtrlCOverrideSelection = true -> even Word with active selection copies file
+        ClipboardCopyResult overriddenWord = await wordCoord.ExecuteCopyAsync(qcTarget, viaCtrlCShortcut: true);
+        Assert.True(overriddenWord.IsSuccess);
+        Assert.Equal(wordPath, clipboard.LastCopiedPath);
+
+        // When CtrlCOverrideSelection = false -> Word with active selection skips file copy
+        clipboard.LastCopiedPath = null;
+        wordCoord.CtrlCOverrideSelection = false;
+        ClipboardCopyResult skipped = await wordCoord.ExecuteCopyAsync(qcTarget, viaCtrlCShortcut: true);
+        Assert.Equal(ClipboardCopyStatus.SkippedSelection, skipped.Status);
+        Assert.Null(clipboard.LastCopiedPath);
+
+        // Word without selection -> copies file
+        wordHasSelection = false;
+        ClipboardCopyResult copiedWord = await wordCoord.ExecuteCopyAsync(qcTarget, viaCtrlCShortcut: true);
+        Assert.True(copiedWord.IsSuccess);
+        Assert.Equal(wordPath, clipboard.LastCopiedPath);
+
+        // Excel aggressive takeover even when selection flag is true
+        const nint hwndExcel = 1012;
+        string excelPath = @"C:\Docs\表格.xlsx";
+        var excelQuery = new FakeDocumentQueryService(hwndExcel)
+        {
+            QueryHandler = _ => DocumentQueryResult.Ok(
+                MakeSnapshot(hwndExcel, excelPath, isSaved: true, kind: OfficeAppKind.Excel) with
+                {
+                    HasActiveSelection = true
+                })
+        };
+        using var excelCoord = new SaveMonitorCoordinator(excelQuery, clipboard, fastCtrlCOptions, AlwaysReadable);
+        var readyExcel = new TaskCompletionSource<PopupTarget>();
+        excelCoord.PopupReady += t => readyExcel.TrySetResult(t);
+        excelCoord.OnSaveShortcutPressed(hwndExcel);
+        PopupTarget excelTarget = await readyExcel.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        ClipboardCopyResult copiedExcel = await excelCoord.ExecuteCopyAsync(excelTarget, viaCtrlCShortcut: true);
+        Assert.True(copiedExcel.IsSuccess);
+        Assert.Equal(excelPath, clipboard.LastCopiedPath);
+
+        // When CtrlCCopyEnabled is false -> dismisses instead of raising QuickCopyRequested
+        excelCoord.CtrlCCopyEnabled = false;
+        bool triggeredQuick = false;
+        var dismissedExcel = new TaskCompletionSource<PopupDismissReason>();
+        excelCoord.QuickCopyRequested += _ => triggeredQuick = true;
+        excelCoord.PopupDismissRequested += r => dismissedExcel.TrySetResult(r);
+
+        excelCoord.OnCopyShortcutPressed();
+        Assert.Equal(PopupDismissReason.TypingActivity, await dismissedExcel.Task.WaitAsync(TimeSpan.FromSeconds(1)));
+        Assert.False(triggeredQuick);
+    }
+
     private static LocalFileCheckResult AlwaysReadable(string? path) =>
         new(LocalFileCheckStatus.Readable, path, 2048, DateTime.UtcNow);
 
@@ -459,7 +570,7 @@ public class SaveMonitorCoordinatorTests
 
     private sealed class FakeClipboardService : IFileClipboardService
     {
-        public string? LastCopiedPath { get; private set; }
+        public string? LastCopiedPath { get; set; }
         public ClipboardCopyResult? NextResult { get; set; }
 
         public ClipboardCopyResult CopyFileToClipboard(string filePath)

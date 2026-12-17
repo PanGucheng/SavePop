@@ -22,6 +22,7 @@ public partial class App : System.Windows.Application
     private Win32InputAndWindowMonitor? _inputMonitor;
     private SaveMonitorCoordinator? _coordinator;
     private CopyPopupWindow? _popupWindow;
+    private AboutWindow? _aboutWindow;
     private TrayIconController? _trayController;
 
     protected override void OnStartup(StartupEventArgs e)
@@ -48,29 +49,43 @@ public partial class App : System.Windows.Application
             new WordDocumentAdapter(),
             new ExcelDocumentAdapter(),
             new PowerPointDocumentAdapter(),
-            new WpsUnifiedDocumentAdapter()
+            new WpsUnifiedDocumentAdapter(),
+            new EdgePdfDocumentAdapter()
         ];
 
         _queryService = new OfficeDocumentQueryService(adapters);
         _clipboardService = new Win32FileClipboardService();
         _coordinator = new SaveMonitorCoordinator(_queryService, _clipboardService)
         {
-            IsEnabled = _settings.PopupEnabled
+            IsEnabled = _settings.PopupEnabled,
+            CtrlCCopyEnabled = _settings.CtrlCCopyEnabled,
+            CtrlCOverrideSelection = _settings.CtrlCOverrideSelection
         };
+
+        // Pre-warm popup window handle so the very first Ctrl+S has zero WPF/D3D cold-start lag;
+        // TrimWorkingSet below still reclaims startup pages back down to ~10 MB while idle.
+        _ = new System.Windows.Interop.WindowInteropHelper(EnsurePopupWindow()).EnsureHandle();
 
         _coordinator.PopupReady += OnCoordinatorPopupReady;
         _coordinator.PopupDismissRequested += OnCoordinatorPopupDismissRequested;
+        _coordinator.QuickCopyRequested += OnCoordinatorQuickCopyRequested;
 
         _inputMonitor = new Win32InputAndWindowMonitor();
         _inputMonitor.SaveShortcutPressed += hwnd => _coordinator?.OnSaveShortcutPressed(hwnd);
+        _inputMonitor.CopyShortcutPressed += () => _coordinator?.OnCopyShortcutPressed();
         _inputMonitor.EscapePressed += () => _coordinator?.OnEscapePressed();
         _inputMonitor.TypingActivityDetected += () => _coordinator?.OnTypingActivityDetected();
+        _inputMonitor.MouseButtonPressed += OnGlobalMouseButtonPressed;
         _inputMonitor.ForegroundWindowChanged += hwnd => _coordinator?.OnForegroundWindowChanged(hwnd);
         _inputMonitor.WindowClosedOrMinimized += hwnd => _coordinator?.OnWindowClosedOrMinimized(hwnd);
         _inputMonitor.Start();
 
         _trayController = new TrayIconController(_settings, actualAutoStart);
         _trayController.PopupEnabledChanged += OnPopupEnabledChanged;
+        _trayController.CtrlCCopyEnabledChanged += OnCtrlCCopyEnabledChanged;
+        _trayController.CtrlCOverrideSelectionChanged += OnCtrlCOverrideSelectionChanged;
+        _trayController.CompactIconModeChanged += OnCompactIconModeChanged;
+        _trayController.CopyFeedbackAnimationChanged += OnCopyFeedbackAnimationChanged;
         _trayController.DisplayDurationChanged += OnDisplayDurationChanged;
         _trayController.AutoStartChanged += OnAutoStartChanged;
         _trayController.AboutRequested += OnAboutRequested;
@@ -90,6 +105,8 @@ public partial class App : System.Windows.Application
         {
             _popupWindow = new CopyPopupWindow();
             _popupWindow.SetDisplayDurationSeconds(_settings.DisplayDurationSeconds);
+            _popupWindow.SetCompactIconMode(_settings.CompactIconMode);
+            _popupWindow.SetCopyFeedbackAnimation(_settings.CopyFeedbackAnimation);
             _popupWindow.CopyRequested += OnPopupCopyRequestedAsync;
             _popupWindow.PopupHidden += () => _coordinator?.NotifyPopupHidden();
         }
@@ -109,22 +126,54 @@ public partial class App : System.Windows.Application
     {
         Dispatcher.BeginInvoke(() =>
         {
-            _popupWindow?.HideImmediately();
+            _popupWindow?.FadeOutAndHide();
         });
     }
 
-    private async Task OnPopupCopyRequestedAsync(PopupTarget target)
+    private void OnCoordinatorQuickCopyRequested(PopupTarget target)
+    {
+        Dispatcher.BeginInvoke(async () =>
+        {
+            if (_popupWindow is not null && _popupWindow.IsInReadyState)
+            {
+                await _popupWindow.TriggerQuickCopyAsync(target);
+            }
+        });
+    }
+
+    private void OnGlobalMouseButtonPressed(int screenX, int screenY)
+    {
+        if (_coordinator?.CurrentPopupTarget is null)
+        {
+            return;
+        }
+
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (_popupWindow is not null && _popupWindow.IsVisible &&
+                !_popupWindow.IsScreenPointInsideCard(screenX, screenY))
+            {
+                _coordinator?.OnOutsideClickDetected();
+            }
+        });
+    }
+
+    private async Task OnPopupCopyRequestedAsync(PopupTarget target, bool viaCtrlCShortcut)
     {
         if (_coordinator is null || _popupWindow is null)
         {
             return;
         }
 
-        ClipboardCopyResult result = await _coordinator.ExecuteCopyAsync(target);
+        ClipboardCopyResult result = await _coordinator.ExecuteCopyAsync(target, viaCtrlCShortcut);
 
         await Dispatcher.InvokeAsync(() =>
         {
-            if (result.IsSuccess)
+            if (result.Status == ClipboardCopyStatus.SkippedSelection)
+            {
+                _popupWindow.HideImmediately();
+            }
+            else if (result.IsSuccess)
             {
                 _popupWindow.ShowSuccessResult("已复制");
             }
@@ -143,6 +192,42 @@ public partial class App : System.Windows.Application
             _coordinator.IsEnabled = enabled;
         }
 
+        _settingsStore?.Save(_settings);
+    }
+
+    private void OnCtrlCCopyEnabledChanged(bool enabled)
+    {
+        _settings = _settings with { CtrlCCopyEnabled = enabled };
+        if (_coordinator is not null)
+        {
+            _coordinator.CtrlCCopyEnabled = enabled;
+        }
+
+        _settingsStore?.Save(_settings);
+    }
+
+    private void OnCtrlCOverrideSelectionChanged(bool enabled)
+    {
+        _settings = _settings with { CtrlCOverrideSelection = enabled };
+        if (_coordinator is not null)
+        {
+            _coordinator.CtrlCOverrideSelection = enabled;
+        }
+
+        _settingsStore?.Save(_settings);
+    }
+
+    private void OnCompactIconModeChanged(bool enabled)
+    {
+        _settings = _settings with { CompactIconMode = enabled };
+        _popupWindow?.SetCompactIconMode(enabled);
+        _settingsStore?.Save(_settings);
+    }
+
+    private void OnCopyFeedbackAnimationChanged(CopyFeedbackAnimationMode mode)
+    {
+        _settings = _settings with { CopyFeedbackAnimation = mode };
+        _popupWindow?.SetCopyFeedbackAnimation(mode);
         _settingsStore?.Save(_settings);
     }
 
@@ -173,14 +258,16 @@ public partial class App : System.Windows.Application
 
     private void OnAboutRequested()
     {
-        System.Windows.MessageBox.Show(
-            "SavePop v1.1\n\n" +
-            "在 Word / Excel / PowerPoint / WPS（文字、表格、演示）中按 Ctrl+S 确认保存后，点击鼠标旁「复制文件」即可直接粘贴文件。\n\n" +
-            "• 完全离线，不联网、不记录按键、不修改办公软件设置\n" +
-            "• 复制效果与资源管理器一致，不移动或删除原文件",
-            "关于 SavePop",
-            MessageBoxButton.OK,
-            MessageBoxImage.Information);
+        if (_aboutWindow is not null && _aboutWindow.IsVisible)
+        {
+            _aboutWindow.Activate();
+            return;
+        }
+
+        _aboutWindow = new AboutWindow();
+        _aboutWindow.Closed += (_, _) => _aboutWindow = null;
+        _aboutWindow.Show();
+        _aboutWindow.Activate();
     }
 
     protected override void OnExit(ExitEventArgs e)
@@ -188,6 +275,12 @@ public partial class App : System.Windows.Application
         _inputMonitor?.Dispose();
         _coordinator?.Dispose();
         _queryService?.Dispose();
+
+        if (_aboutWindow is not null)
+        {
+            _aboutWindow.Close();
+            _aboutWindow = null;
+        }
 
         if (_popupWindow is not null)
         {

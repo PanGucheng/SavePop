@@ -8,7 +8,8 @@ public enum OfficeAppKind
     PowerPoint = 3,
     WpsWriter = 4,
     WpsSpreadsheets = 5,
-    WpsPresentation = 6
+    WpsPresentation = 6,
+    EdgePdf = 7
 }
 
 public enum DocumentQueryStatus
@@ -31,7 +32,8 @@ public sealed record DocumentSnapshot(
     bool IsBackgroundSaving,
     bool IsLocalFile,
     bool IsReadOnly,
-    DateTimeOffset CapturedAtUtc)
+    DateTimeOffset CapturedAtUtc,
+    bool HasActiveSelection = false)
 {
     public bool HasLocalPath => IsLocalFile && !string.IsNullOrWhiteSpace(FullName);
 }
@@ -64,7 +66,8 @@ public enum ClipboardCopyStatus
     FileNotFound = 2,
     FileUnreadable = 3,
     InvalidPath = 4,
-    Error = 5
+    Error = 5,
+    SkippedSelection = 6
 }
 
 public sealed record ClipboardCopyResult(

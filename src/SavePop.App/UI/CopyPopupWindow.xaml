@@ -50,19 +50,63 @@
                           StrokeLineJoin="Round" />
                 </Canvas>
 
-                <!-- Checkmark Icon (success) -->
+                <!-- Checkmark Icon (success - simple modes) -->
                 <Canvas x:Name="CheckIconCanvas"
                         Width="15"
                         Height="15"
                         Margin="0,0,7,0"
                         VerticalAlignment="Center"
+                        RenderTransformOrigin="0.5,0.5"
                         Visibility="Collapsed">
+                    <Canvas.RenderTransform>
+                        <ScaleTransform x:Name="CheckIconScale" ScaleX="1" ScaleY="1" />
+                    </Canvas.RenderTransform>
                     <Path x:Name="CheckIconPath"
                           Data="M2.5,8 L6.2,11.6 L12.8,3.8"
                           StrokeThickness="1.8"
                           StrokeStartLineCap="Round"
                           StrokeEndLineCap="Round"
                           StrokeLineJoin="Round" />
+                </Canvas>
+
+                <!-- Hollow Ring Sweep + Simultaneous Checkmark Draw-in -->
+                <Canvas x:Name="PaymentBadgeCanvas"
+                        Width="20"
+                        Height="20"
+                        Margin="0,0,7,0"
+                        VerticalAlignment="Center"
+                        Visibility="Collapsed">
+                    <Canvas x:Name="BadgeCoreCanvas"
+                            Width="20"
+                            Height="20"
+                            RenderTransformOrigin="0.5,0.5">
+                        <Canvas.RenderTransform>
+                            <ScaleTransform x:Name="BadgeCoreScale" ScaleX="1" ScaleY="1" />
+                        </Canvas.RenderTransform>
+
+                        <!-- Gray track ring -->
+                        <Ellipse x:Name="RingTrackEllipse"
+                                 Width="18"
+                                 Height="18"
+                                 Canvas.Left="1"
+                                 Canvas.Top="1"
+                                 StrokeThickness="1.45" />
+
+                        <!-- Green sweep arc -->
+                        <Path x:Name="RingSweepPath"
+                              Data="M10,1 A9,9 0 1 1 9.999,1 Z"
+                              StrokeThickness="1.45"
+                              StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round" />
+
+                        <!-- Slender 2.1:1 checkmark with generous breathing room inside 20x20 ring -->
+                        <Path x:Name="BadgeCheckPath"
+                              Data="M6.1,10.1 L8.7,12.6 L13.9,7.1"
+                              StrokeThickness="1.35"
+                              StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round" />
+                    </Canvas>
                 </Canvas>
 
                 <!-- Error Icon (failure) -->
@@ -84,7 +128,11 @@
                            FontFamily="Microsoft YaHei UI, Segoe UI"
                            FontSize="12.5"
                            FontWeight="Medium"
-                           VerticalAlignment="Center" />
+                           VerticalAlignment="Center">
+                    <TextBlock.RenderTransform>
+                        <TranslateTransform x:Name="LabelTranslate" Y="0" />
+                    </TextBlock.RenderTransform>
+                </TextBlock>
             </StackPanel>
         </Border>
     </Grid>

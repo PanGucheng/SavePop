@@ -19,16 +19,21 @@ public enum PopupDismissReason
     ForegroundChanged = 2,
     WindowClosed = 3,
     Disabled = 4,
-    Superseded = 5
+    Superseded = 5,
+    OutsideClick = 6,
+    SelectionCopyPassthrough = 7
 }
 
 public sealed record SaveMonitorOptions
 {
     public TimeSpan NormalSaveTimeout { get; init; } = TimeSpan.FromSeconds(10);
     public TimeSpan FirstSaveTimeout { get; init; } = TimeSpan.FromSeconds(120);
-    public TimeSpan StabilizationDelay { get; init; } = TimeSpan.FromMilliseconds(60);
-    public TimeSpan NormalPollInterval { get; init; } = TimeSpan.FromMilliseconds(50);
-    public TimeSpan FirstSavePollInterval { get; init; } = TimeSpan.FromMilliseconds(100);
+    public TimeSpan StabilizationDelay { get; init; } = TimeSpan.FromMilliseconds(25);
+    public TimeSpan EdgePdfStabilizationDelay { get; init; } = TimeSpan.FromMilliseconds(90);
+    public TimeSpan EdgePdfSettleInterval { get; init; } = TimeSpan.FromMilliseconds(80);
+    public TimeSpan CtrlCClipboardSettleDelay { get; init; } = TimeSpan.FromMilliseconds(65);
+    public TimeSpan NormalPollInterval { get; init; } = TimeSpan.FromMilliseconds(20);
+    public TimeSpan FirstSavePollInterval { get; init; } = TimeSpan.FromMilliseconds(80);
     public TimeSpan InitialComBusyGrace { get; init; } = TimeSpan.FromMilliseconds(500);
     public TimeSpan FirstSaveCancelGrace { get; init; } = TimeSpan.FromMilliseconds(600);
 }
@@ -45,6 +50,8 @@ public sealed class SaveMonitorCoordinator : IDisposable
     private ActiveSession? _activeSession;
     private PopupTarget? _visiblePopupTarget;
     private bool _isEnabled = true;
+    private bool _ctrlCCopyEnabled = true;
+    private bool _ctrlCOverrideSelection = true;
     private bool _disposed;
 
     public SaveMonitorCoordinator(
@@ -61,6 +68,43 @@ public sealed class SaveMonitorCoordinator : IDisposable
 
     public event Action<PopupTarget>? PopupReady;
     public event Action<PopupDismissReason>? PopupDismissRequested;
+    public event Action<PopupTarget>? QuickCopyRequested;
+
+    public bool CtrlCCopyEnabled
+    {
+        get
+        {
+            lock (_stateLock)
+            {
+                return _ctrlCCopyEnabled;
+            }
+        }
+        set
+        {
+            lock (_stateLock)
+            {
+                _ctrlCCopyEnabled = value;
+            }
+        }
+    }
+
+    public bool CtrlCOverrideSelection
+    {
+        get
+        {
+            lock (_stateLock)
+            {
+                return _ctrlCOverrideSelection;
+            }
+        }
+        set
+        {
+            lock (_stateLock)
+            {
+                _ctrlCOverrideSelection = value;
+            }
+        }
+    }
 
     public bool IsEnabled
     {
@@ -219,13 +263,50 @@ public sealed class SaveMonitorCoordinator : IDisposable
         DismissVisiblePopup(PopupDismissReason.EscapePressed);
     }
 
+    public void OnOutsideClickDetected()
+    {
+        DismissVisiblePopup(PopupDismissReason.OutsideClick);
+    }
+
     public void OnTypingActivityDetected()
     {
         // Only dismiss an already-visible popup; never cancel an in-progress Save As monitor
         DismissVisiblePopup(PopupDismissReason.TypingActivity);
     }
 
-    public async Task<ClipboardCopyResult> ExecuteCopyAsync(PopupTarget target, CancellationToken cancellationToken = default)
+    public void OnCopyShortcutPressed()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        PopupTarget? target;
+        bool ctrlCEnabled;
+        lock (_stateLock)
+        {
+            target = _visiblePopupTarget;
+            ctrlCEnabled = _ctrlCCopyEnabled;
+        }
+
+        if (target is null)
+        {
+            return;
+        }
+
+        if (!ctrlCEnabled)
+        {
+            DismissVisiblePopup(PopupDismissReason.TypingActivity);
+            return;
+        }
+
+        QuickCopyRequested?.Invoke(target);
+    }
+
+    public async Task<ClipboardCopyResult> ExecuteCopyAsync(
+        PopupTarget target,
+        bool viaCtrlCShortcut = false,
+        CancellationToken cancellationToken = default)
     {
         if (_disposed)
         {
@@ -274,6 +355,30 @@ public sealed class SaveMonitorCoordinator : IDisposable
             return new ClipboardCopyResult(ClipboardCopyStatus.Error, "文档尚未保存");
         }
 
+        if (viaCtrlCShortcut)
+        {
+            bool overrideSelection = CtrlCOverrideSelection;
+            bool respectsSelection = !overrideSelection &&
+                                     fresh.AppKind is OfficeAppKind.Word or OfficeAppKind.WpsWriter
+                                         or OfficeAppKind.PowerPoint or OfficeAppKind.WpsPresentation;
+
+            if (respectsSelection && fresh.HasActiveSelection)
+            {
+                return new ClipboardCopyResult(ClipboardCopyStatus.SkippedSelection, string.Empty);
+            }
+
+            // Wait briefly when the host app might also write to the clipboard on Ctrl+C
+            // (Excel, Edge PDF, or Word/WPS/PPT when overriding active selection) so SavePop wins.
+            bool needsSettleDelay =
+                fresh.AppKind is OfficeAppKind.Excel or OfficeAppKind.WpsSpreadsheets or OfficeAppKind.EdgePdf ||
+                (overrideSelection && fresh.HasActiveSelection);
+
+            if (needsSettleDelay && _options.CtrlCClipboardSettleDelay > TimeSpan.Zero)
+            {
+                await Task.Delay(_options.CtrlCClipboardSettleDelay, cancellationToken);
+            }
+        }
+
         LocalFileCheckResult fileCheck = _fileReadabilityChecker(fresh.FullName);
         if (fileCheck.Status == LocalFileCheckStatus.NotFound)
         {
@@ -307,7 +412,11 @@ public sealed class SaveMonitorCoordinator : IDisposable
                 return;
             }
 
-            if (initial.IsLocalFile && initial.IsSaved && !initial.IsBackgroundSaving)
+            if (initial.AppKind == OfficeAppKind.EdgePdf)
+            {
+                await MonitorEdgePdfSaveAsync(session, initial, ct);
+            }
+            else if (initial.IsLocalFile && initial.IsSaved && !initial.IsBackgroundSaving)
             {
                 await MonitorAlreadySavedAsync(session, initial, ct);
             }
@@ -435,6 +544,85 @@ public sealed class SaveMonitorCoordinator : IDisposable
         }
 
         PublishPopupReady(session, snap);
+    }
+
+    private async Task MonitorEdgePdfSaveAsync(ActiveSession session, DocumentSnapshot initial, CancellationToken ct)
+    {
+        LocalFileCheckResult initialFile = _fileReadabilityChecker(initial.FullName);
+
+        // Give Edge a brief window to either open a Save As dialog (#32770) or start writing annotations
+        if (_options.EdgePdfStabilizationDelay > TimeSpan.Zero)
+        {
+            await Task.Delay(_options.EdgePdfStabilizationDelay, ct);
+        }
+
+        DateTimeOffset deadline = DateTimeOffset.UtcNow + _options.NormalSaveTimeout;
+        long? lastObservedLength = initialFile.IsReadable ? initialFile.FileLength : null;
+        DateTime? lastObservedWriteUtc = initialFile.IsReadable ? initialFile.LastWriteTimeUtc : null;
+        bool sawModification = false;
+
+        while (!ct.IsCancellationRequested && IsCurrentSession(session) && DateTimeOffset.UtcNow <= deadline)
+        {
+            if (!_queryService.IsWindowAlive(session.TopLevelHwnd))
+            {
+                return;
+            }
+
+            // If foreground moved to a Save As dialog (#32770) or another window, do not pop up
+            if (!IsForegroundStillTarget(session.TopLevelHwnd))
+            {
+                return;
+            }
+
+            DocumentQueryResult recheck = await _queryService.QueryDocumentAsync(session.TopLevelHwnd, ct);
+            if (recheck.Status == DocumentQueryStatus.ComBusy)
+            {
+                await Task.Delay(_options.EdgePdfSettleInterval, ct);
+                continue;
+            }
+
+            if (recheck.Status != DocumentQueryStatus.Ok || recheck.Snapshot is null)
+            {
+                return;
+            }
+
+            DocumentSnapshot snap = recheck.Snapshot;
+            if (!snap.IsLocalFile || !string.Equals(snap.DocumentIdentity, initial.DocumentIdentity, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            LocalFileCheckResult currentFile = _fileReadabilityChecker(snap.FullName);
+            if (!currentFile.IsReadable)
+            {
+                // File may be transiently locked while Edge writes annotated PDF to disk
+                sawModification = true;
+                await Task.Delay(_options.EdgePdfSettleInterval, ct);
+                continue;
+            }
+
+            bool fileChanged = lastObservedLength.HasValue &&
+                               (currentFile.FileLength != lastObservedLength.Value ||
+                                currentFile.LastWriteTimeUtc != lastObservedWriteUtc);
+
+            if (fileChanged)
+            {
+                // File just updated; wait one settle interval to ensure the write has fully finished
+                sawModification = true;
+                lastObservedLength = currentFile.FileLength;
+                lastObservedWriteUtc = currentFile.LastWriteTimeUtc;
+                await Task.Delay(_options.EdgePdfSettleInterval, ct);
+                continue;
+            }
+
+            if (sawModification && !IsForegroundStillTarget(session.TopLevelHwnd))
+            {
+                return;
+            }
+
+            PublishPopupReady(session, snap);
+            return;
+        }
     }
 
     private async Task MonitorNormalSaveAsync(ActiveSession session, DocumentSnapshot initial, CancellationToken ct)

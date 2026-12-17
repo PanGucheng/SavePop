@@ -105,6 +105,8 @@ public sealed class PowerPointDocumentAdapter : IDocumentAdapter
             bool isSaved = ComHelper.GetBoolProperty(presObj, "Saved");
             bool isReadOnly = ComHelper.GetBoolProperty(presObj, "ReadOnly");
 
+            bool hasActiveSelection = TryReadPresentationHasActiveSelection(parentObj ?? nativeObj);
+
             bool isLocal = LocalPathValidator.IsValidLocalFilePath(fullName, dirPath);
             string normalizedFullName = isLocal ? (LocalPathValidator.TryNormalizePath(fullName) ?? fullName) : fullName;
             string identity = WordDocumentAdapter.BuildDocumentIdentity(
@@ -125,7 +127,8 @@ public sealed class PowerPointDocumentAdapter : IDocumentAdapter
                 IsBackgroundSaving: false,
                 IsLocalFile: isLocal,
                 IsReadOnly: isReadOnly,
-                CapturedAtUtc: DateTimeOffset.UtcNow);
+                CapturedAtUtc: DateTimeOffset.UtcNow,
+                HasActiveSelection: hasActiveSelection);
 
             return DocumentQueryResult.Ok(snapshot);
         }
@@ -142,6 +145,50 @@ public sealed class PowerPointDocumentAdapter : IDocumentAdapter
             ComHelper.SafeReleaseComObject(presObj);
             ComHelper.SafeReleaseComObject(parentObj);
             ComHelper.SafeReleaseComObject(nativeObj);
+        }
+    }
+
+    private static bool TryReadPresentationHasActiveSelection(object docWindowObj)
+    {
+        object? selObj = null;
+        object? textRangeObj = null;
+        try
+        {
+            selObj = ComHelper.GetProperty(docWindowObj, "Selection");
+            if (selObj is null)
+            {
+                return false;
+            }
+
+            // ppSelectionNone = 0, ppSelectionSlides = 1, ppSelectionShapes = 2, ppSelectionText = 3
+            int selType = ComHelper.GetInt32Property(selObj, "Type", 0);
+            if (selType == 0)
+            {
+                return false;
+            }
+
+            if (selType == 3)
+            {
+                textRangeObj = ComHelper.GetProperty(selObj, "TextRange");
+                if (textRangeObj is not null)
+                {
+                    int len = ComHelper.GetInt32Property(textRangeObj, "Length", 0);
+                    return len > 0;
+                }
+
+                return false;
+            }
+
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            ComHelper.SafeReleaseComObject(textRangeObj);
+            ComHelper.SafeReleaseComObject(selObj);
         }
     }
 

@@ -2,11 +2,22 @@ using System.Text.Json;
 
 namespace SavePop.Core.Services;
 
+public enum CopyFeedbackAnimationMode
+{
+    None = 0,
+    ScaleFade = 2,
+    RingSweep = 4
+}
+
 public sealed record AppSettings
 {
     public static readonly int[] AllowedDurationsSeconds = [2, 3, 5, 10];
 
     public bool PopupEnabled { get; init; } = true;
+    public bool CtrlCCopyEnabled { get; init; } = true;
+    public bool CtrlCOverrideSelection { get; init; } = true;
+    public bool CompactIconMode { get; init; } = false;
+    public CopyFeedbackAnimationMode CopyFeedbackAnimation { get; init; } = CopyFeedbackAnimationMode.RingSweep;
     public int DisplayDurationSeconds { get; init; } = 3;
     public bool AutoStart { get; init; } = false;
 
@@ -16,7 +27,15 @@ public sealed record AppSettings
             ? DisplayDurationSeconds
             : 3;
 
-        return this with { DisplayDurationSeconds = duration };
+        CopyFeedbackAnimationMode anim = Enum.IsDefined(CopyFeedbackAnimation)
+            ? CopyFeedbackAnimation
+            : CopyFeedbackAnimationMode.RingSweep;
+
+        return this with
+        {
+            DisplayDurationSeconds = duration,
+            CopyFeedbackAnimation = anim
+        };
     }
 }
 
