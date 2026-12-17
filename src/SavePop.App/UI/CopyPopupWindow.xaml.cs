@@ -6,6 +6,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using SavePop.Core.Compat;
+using SavePop.Core.Localization;
 using SavePop.Core.Services;
 
 namespace SavePop.App.UI;
@@ -220,13 +221,13 @@ public partial class CopyPopupWindow : Window
         StartAutoHideCountdown(_configuredDuration);
     }
 
-    public void ShowSuccessResult(string text = "已复制")
+    public void ShowSuccessResult(string? text = null)
     {
         _isInResultState = true;
         _isBusyCopying = false;
         _isHiding = false;
 
-        // Lock current pill width in text mode so transitioning "复制文件" -> "已复制" never jumps horizontally
+        // Lock current pill width in text mode so transitioning "复制文件"/"Copy File" -> "已复制"/"Copied" never jumps horizontally
         if (!_compactIconMode && CardBorder.ActualWidth > 0)
         {
             CardBorder.Width = CardBorder.ActualWidth;
@@ -239,7 +240,7 @@ public partial class CopyPopupWindow : Window
         CheckIconCanvas.Visibility = useRingBadge ? Visibility.Collapsed : Visibility.Visible;
         PaymentBadgeCanvas.Visibility = useRingBadge ? Visibility.Visible : Visibility.Collapsed;
 
-        LabelText.Text = text;
+        LabelText.Text = string.IsNullOrWhiteSpace(text) ? AppStrings.Copied : text;
         CardBorder.Cursor = System.Windows.Input.Cursors.Arrow;
 
         System.Windows.Media.Color green = _isDarkTheme
@@ -396,7 +397,7 @@ public partial class CopyPopupWindow : Window
         CheckIconCanvas.Visibility = Visibility.Collapsed;
         PaymentBadgeCanvas.Visibility = Visibility.Collapsed;
         ErrorIconCanvas.Visibility = Visibility.Visible;
-        LabelText.Text = string.IsNullOrWhiteSpace(text) ? "无法复制" : text;
+        LabelText.Text = string.IsNullOrWhiteSpace(text) ? AppStrings.CannotCopy : text;
         CardBorder.Cursor = System.Windows.Input.Cursors.Arrow;
 
         System.Windows.Media.Color errColor = _isDarkTheme
@@ -459,7 +460,7 @@ public partial class CopyPopupWindow : Window
         CheckIconCanvas.Visibility = Visibility.Collapsed;
         PaymentBadgeCanvas.Visibility = Visibility.Collapsed;
         ErrorIconCanvas.Visibility = Visibility.Collapsed;
-        LabelText.Text = "复制文件";
+        LabelText.Text = AppStrings.CopyFile;
         CardBorder.Cursor = System.Windows.Input.Cursors.Hand;
 
         System.Windows.Media.Color fg = _isDarkTheme

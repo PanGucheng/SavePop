@@ -1,3 +1,4 @@
+using SavePop.Core.Localization;
 using SavePop.Core.Services;
 
 namespace SavePop.Core.Tests;
@@ -20,6 +21,7 @@ public class SettingsAndGuardsTests
             Assert.True(loaded.CtrlCOverrideSelection);
             Assert.False(loaded.CompactIconMode);
             Assert.Equal(CopyFeedbackAnimationMode.RingSweep, loaded.CopyFeedbackAnimation);
+            Assert.Equal(AppLanguageMode.Auto, loaded.Language);
             Assert.Equal(3, loaded.DisplayDurationSeconds);
             Assert.False(loaded.AutoStart);
             Assert.False(File.Exists(filePath));
@@ -50,6 +52,7 @@ public class SettingsAndGuardsTests
                 CtrlCOverrideSelection = false,
                 CompactIconMode = true,
                 CopyFeedbackAnimation = CopyFeedbackAnimationMode.ScaleFade,
+                Language = AppLanguageMode.English,
                 DisplayDurationSeconds = 5,
                 AutoStart = true
             });
@@ -61,6 +64,7 @@ public class SettingsAndGuardsTests
             Assert.False(loaded.CtrlCOverrideSelection);
             Assert.True(loaded.CompactIconMode);
             Assert.Equal(CopyFeedbackAnimationMode.ScaleFade, loaded.CopyFeedbackAnimation);
+            Assert.Equal(AppLanguageMode.English, loaded.Language);
             Assert.Equal(5, loaded.DisplayDurationSeconds);
             Assert.True(loaded.AutoStart);
 

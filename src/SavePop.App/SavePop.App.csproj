@@ -14,7 +14,7 @@
     <RootNamespace>SavePop.App</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\..\assets\savepop.ico</ApplicationIcon>
-    <Version>1.3.0</Version>
+    <Version>1.4.0</Version>
     <Authors>Cider</Authors>
     <Product>SavePop</Product>
     <Description>在 Word / Excel / PowerPoint / WPS 与 Edge 本地 PDF 中 Ctrl+S 保存后快速复制文件的轻量级 Windows 桌面工具</Description>

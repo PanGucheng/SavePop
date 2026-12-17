@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using SavePop.Core.Interfaces;
+using SavePop.Core.Localization;
 using SavePop.Core.Models;
 
 namespace SavePop.Core.Services;
@@ -26,17 +27,17 @@ public sealed class Win32FileClipboardService : IFileClipboardService
         LocalFileCheckResult fileCheck = LocalPathValidator.CheckFileReadable(filePath);
         if (fileCheck.Status == LocalFileCheckStatus.InvalidPath)
         {
-            return new ClipboardCopyResult(ClipboardCopyStatus.InvalidPath, "文件路径无效");
+            return new ClipboardCopyResult(ClipboardCopyStatus.InvalidPath, AppStrings.MsgInvalidPath);
         }
 
         if (fileCheck.Status == LocalFileCheckStatus.NotFound)
         {
-            return new ClipboardCopyResult(ClipboardCopyStatus.FileNotFound, "文件已丢失");
+            return new ClipboardCopyResult(ClipboardCopyStatus.FileNotFound, AppStrings.MsgFileMissing);
         }
 
         if (fileCheck.Status != LocalFileCheckStatus.Readable || fileCheck.NormalizedPath is null)
         {
-            return new ClipboardCopyResult(ClipboardCopyStatus.FileUnreadable, "文件不可读");
+            return new ClipboardCopyResult(ClipboardCopyStatus.FileUnreadable, AppStrings.MsgFileUnreadable);
         }
 
         string normalizedPath = fileCheck.NormalizedPath;
@@ -44,26 +45,26 @@ public sealed class Win32FileClipboardService : IFileClipboardService
         bool opened = TryOpenClipboardWithRetry();
         if (!opened)
         {
-            return new ClipboardCopyResult(ClipboardCopyStatus.Busy, "剪贴板忙，请重试");
+            return new ClipboardCopyResult(ClipboardCopyStatus.Busy, AppStrings.MsgClipboardBusy);
         }
 
         try
         {
             if (!EmptyClipboard())
             {
-                return new ClipboardCopyResult(ClipboardCopyStatus.Error, "无法清空剪贴板");
+                return new ClipboardCopyResult(ClipboardCopyStatus.Error, AppStrings.MsgClipboardError);
             }
 
             nint hDrop = BuildHDropGlobalMemory(normalizedPath);
             if (hDrop == 0)
             {
-                return new ClipboardCopyResult(ClipboardCopyStatus.Error, "内存分配失败");
+                return new ClipboardCopyResult(ClipboardCopyStatus.Error, AppStrings.MsgClipboardError);
             }
 
             if (SetClipboardData(CF_HDROP, hDrop) == 0)
             {
                 GlobalFree(hDrop);
-                return new ClipboardCopyResult(ClipboardCopyStatus.Error, "写入文件数据失败");
+                return new ClipboardCopyResult(ClipboardCopyStatus.Error, AppStrings.MsgClipboardError);
             }
 
             // Set Preferred DropEffect = DROPEFFECT_COPY (same as Explorer Ctrl+C)
@@ -80,7 +81,7 @@ public sealed class Win32FileClipboardService : IFileClipboardService
                 }
             }
 
-            return new ClipboardCopyResult(ClipboardCopyStatus.Success, "已复制");
+            return new ClipboardCopyResult(ClipboardCopyStatus.Success, AppStrings.Copied);
         }
         finally
         {

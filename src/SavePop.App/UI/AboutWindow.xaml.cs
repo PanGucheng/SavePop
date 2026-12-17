@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using SavePop.Core.Localization;
 
 namespace SavePop.App.UI;
 
@@ -19,8 +20,22 @@ public partial class AboutWindow : Window
     public AboutWindow()
     {
         InitializeComponent();
+        ApplyLocalization();
         LoadDeveloperAvatar();
         ApplyTheme(ThemeDetector.IsDarkMode());
+    }
+
+    private void ApplyLocalization()
+    {
+        Title = AppStrings.AboutTitle;
+        SubtitleText.Text = AppStrings.AboutSubtitle;
+        DescText.Text = AppStrings.AboutDescription;
+        Tag1Text.Text = AppStrings.AboutTagOffline;
+        Tag2Text.Text = AppStrings.AboutTagNoKeylog;
+        Tag3Text.Text = AppStrings.AboutTagVerified;
+        AuthorLabel.Text = AppStrings.AboutDeveloperLabel;
+        RepoLabel.Text = AppStrings.AboutRepoLabel;
+        OkBtnText.Text = AppStrings.AboutOk;
     }
 
     private void LoadDeveloperAvatar()

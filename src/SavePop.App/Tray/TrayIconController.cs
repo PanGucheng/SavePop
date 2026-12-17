@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using SavePop.Core.Compat;
+using SavePop.Core.Localization;
 using SavePop.Core.Services;
 
 namespace SavePop.App.Tray;
@@ -53,6 +54,10 @@ public sealed class TrayIconController : IDisposable
     private const uint CMD_ANIM_SCALEFADE = 2002;
     private const uint CMD_ANIM_NONE = 2003;
 
+    private const uint CMD_LANG_AUTO = 2100;
+    private const uint CMD_LANG_ZH = 2101;
+    private const uint CMD_LANG_EN = 2102;
+
     private const uint CMD_DUR_BASE = 3000;
     private const uint TRAY_ICON_ID = 1;
 
@@ -70,6 +75,7 @@ public sealed class TrayIconController : IDisposable
     private bool _ctrlCOverrideSelection;
     private bool _compactIconMode;
     private CopyFeedbackAnimationMode _copyFeedbackAnimation;
+    private AppLanguageMode _languageMode;
     private int _displayDurationSeconds;
     private bool _autoStartEnabled;
 
@@ -78,6 +84,7 @@ public sealed class TrayIconController : IDisposable
     public event Action<bool>? CtrlCOverrideSelectionChanged;
     public event Action<bool>? CompactIconModeChanged;
     public event Action<CopyFeedbackAnimationMode>? CopyFeedbackAnimationChanged;
+    public event Action<AppLanguageMode>? LanguageModeChanged;
     public event Action<int>? DisplayDurationChanged;
     public event Action<bool>? AutoStartChanged;
     public event Action? AboutRequested;
@@ -92,6 +99,7 @@ public sealed class TrayIconController : IDisposable
         _ctrlCOverrideSelection = initialSettings.CtrlCOverrideSelection;
         _compactIconMode = initialSettings.CompactIconMode;
         _copyFeedbackAnimation = initialSettings.CopyFeedbackAnimation;
+        _languageMode = initialSettings.Language;
         _displayDurationSeconds = initialSettings.DisplayDurationSeconds;
         _autoStartEnabled = actualAutoStartState;
 
@@ -169,7 +177,7 @@ public sealed class TrayIconController : IDisposable
             uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP,
             uCallbackMessage = WM_TRAYICON,
             hIcon = _hIcon,
-            szTip = _popupEnabled ? "SavePop - 保存后快速复制文件" : "SavePop（已暂停）"
+            szTip = _popupEnabled ? AppStrings.TrayTooltipActive : AppStrings.TrayTooltipPaused
         };
 
         if (add)
@@ -253,28 +261,29 @@ public sealed class TrayIconController : IDisposable
 
         nint animSubMenu = CreatePopupMenu();
         nint durationSubMenu = CreatePopupMenu();
+        nint langSubMenu = CreatePopupMenu();
 
         try
         {
             // Group 1: Core behavior switches
-            AppendMenuW(rootMenu, MF_STRING | (_popupEnabled ? MF_CHECKED : 0), CMD_TOGGLE_POPUP, "启用保存弹窗");
-            AppendMenuW(rootMenu, MF_STRING | (_ctrlCCopyEnabled ? MF_CHECKED : 0), CMD_TOGGLE_CTRLC, "弹窗时 Ctrl+C 复制");
+            AppendMenuW(rootMenu, MF_STRING | (_popupEnabled ? MF_CHECKED : 0), CMD_TOGGLE_POPUP, AppStrings.MenuEnablePopup);
+            AppendMenuW(rootMenu, MF_STRING | (_ctrlCCopyEnabled ? MF_CHECKED : 0), CMD_TOGGLE_CTRLC, AppStrings.MenuCtrlCCopy);
 
             uint overrideFlags = MF_STRING
                 | (_ctrlCOverrideSelection ? MF_CHECKED : 0)
                 | (_ctrlCCopyEnabled ? 0 : MF_GRAYED);
-            AppendMenuW(rootMenu, overrideFlags, CMD_TOGGLE_CTRLC_OVERRIDE, "有选区时 Ctrl+C 也复制文件");
+            AppendMenuW(rootMenu, overrideFlags, CMD_TOGGLE_CTRLC_OVERRIDE, AppStrings.MenuCtrlCOverride);
 
             AppendMenuW(rootMenu, MF_SEPARATOR, 0, null);
 
             // Group 2: Popup appearance & timing
-            AppendMenuW(rootMenu, MF_STRING | (_compactIconMode ? MF_CHECKED : 0), CMD_TOGGLE_COMPACT, "小图标模式");
+            AppendMenuW(rootMenu, MF_STRING | (_compactIconMode ? MF_CHECKED : 0), CMD_TOGGLE_COMPACT, AppStrings.MenuCompactIcon);
 
             if (animSubMenu != 0)
             {
-                AppendMenuW(animSubMenu, MF_STRING, CMD_ANIM_RINGSWEEP, "轻环绘勾");
-                AppendMenuW(animSubMenu, MF_STRING, CMD_ANIM_SCALEFADE, "轻盈浮现");
-                AppendMenuW(animSubMenu, MF_STRING, CMD_ANIM_NONE, "关闭");
+                AppendMenuW(animSubMenu, MF_STRING, CMD_ANIM_RINGSWEEP, AppStrings.MenuAnimRingSweep);
+                AppendMenuW(animSubMenu, MF_STRING, CMD_ANIM_SCALEFADE, AppStrings.MenuAnimScaleFade);
+                AppendMenuW(animSubMenu, MF_STRING, CMD_ANIM_NONE, AppStrings.MenuAnimOff);
 
                 uint activeAnimCmd = _copyFeedbackAnimation switch
                 {
@@ -283,7 +292,7 @@ public sealed class TrayIconController : IDisposable
                     _ => CMD_ANIM_RINGSWEEP
                 };
                 CheckMenuRadioItem(animSubMenu, CMD_ANIM_RINGSWEEP, CMD_ANIM_NONE, activeAnimCmd, MF_BYCOMMAND);
-                AppendMenuW(rootMenu, MF_POPUP, (nuint)animSubMenu, "复制反馈动画");
+                AppendMenuW(rootMenu, MF_POPUP, (nuint)animSubMenu, AppStrings.MenuAnimation);
             }
 
             if (durationSubMenu != 0)
@@ -293,23 +302,39 @@ public sealed class TrayIconController : IDisposable
                 uint lastDurCmd = CMD_DUR_BASE + (uint)durations[durations.Length - 1];
                 foreach (int sec in durations)
                 {
-                    AppendMenuW(durationSubMenu, MF_STRING, CMD_DUR_BASE + (uint)sec, $"{sec} 秒");
+                    AppendMenuW(durationSubMenu, MF_STRING, CMD_DUR_BASE + (uint)sec, AppStrings.FormatSeconds(sec));
                 }
 
                 CheckMenuRadioItem(durationSubMenu, firstDurCmd, lastDurCmd, CMD_DUR_BASE + (uint)_displayDurationSeconds, MF_BYCOMMAND);
-                AppendMenuW(rootMenu, MF_POPUP, (nuint)durationSubMenu, "显示时长");
+                AppendMenuW(rootMenu, MF_POPUP, (nuint)durationSubMenu, AppStrings.MenuDuration);
+            }
+
+            if (langSubMenu != 0)
+            {
+                AppendMenuW(langSubMenu, MF_STRING, CMD_LANG_AUTO, AppStrings.MenuLangAuto);
+                AppendMenuW(langSubMenu, MF_STRING, CMD_LANG_ZH, AppStrings.MenuLangChinese);
+                AppendMenuW(langSubMenu, MF_STRING, CMD_LANG_EN, AppStrings.MenuLangEnglish);
+
+                uint activeLangCmd = _languageMode switch
+                {
+                    AppLanguageMode.Chinese => CMD_LANG_ZH,
+                    AppLanguageMode.English => CMD_LANG_EN,
+                    _ => CMD_LANG_AUTO
+                };
+                CheckMenuRadioItem(langSubMenu, CMD_LANG_AUTO, CMD_LANG_EN, activeLangCmd, MF_BYCOMMAND);
+                AppendMenuW(rootMenu, MF_POPUP, (nuint)langSubMenu, AppStrings.MenuLanguage);
             }
 
             AppendMenuW(rootMenu, MF_SEPARATOR, 0, null);
 
             // Group 3: System & About
-            AppendMenuW(rootMenu, MF_STRING | (_autoStartEnabled ? MF_CHECKED : 0), CMD_TOGGLE_AUTOSTART, "开机自动启动");
-            AppendMenuW(rootMenu, MF_STRING, CMD_ABOUT, "关于 SavePop");
+            AppendMenuW(rootMenu, MF_STRING | (_autoStartEnabled ? MF_CHECKED : 0), CMD_TOGGLE_AUTOSTART, AppStrings.MenuAutoStart);
+            AppendMenuW(rootMenu, MF_STRING, CMD_ABOUT, AppStrings.MenuAbout);
 
             AppendMenuW(rootMenu, MF_SEPARATOR, 0, null);
 
             // Group 4: Exit
-            AppendMenuW(rootMenu, MF_STRING, CMD_EXIT, "退出");
+            AppendMenuW(rootMenu, MF_STRING, CMD_EXIT, AppStrings.MenuExit);
 
             SetForegroundWindow(_ownerHwnd);
             GetCursorPos(out POINT pt);
@@ -372,6 +397,24 @@ public sealed class TrayIconController : IDisposable
             case CMD_ANIM_NONE:
                 _copyFeedbackAnimation = CopyFeedbackAnimationMode.None;
                 CopyFeedbackAnimationChanged?.Invoke(_copyFeedbackAnimation);
+                break;
+
+            case CMD_LANG_AUTO:
+                _languageMode = AppLanguageMode.Auto;
+                LanguageModeChanged?.Invoke(_languageMode);
+                AddOrUpdateTrayIcon(add: false);
+                break;
+
+            case CMD_LANG_ZH:
+                _languageMode = AppLanguageMode.Chinese;
+                LanguageModeChanged?.Invoke(_languageMode);
+                AddOrUpdateTrayIcon(add: false);
+                break;
+
+            case CMD_LANG_EN:
+                _languageMode = AppLanguageMode.English;
+                LanguageModeChanged?.Invoke(_languageMode);
+                AddOrUpdateTrayIcon(add: false);
                 break;
 
             case CMD_TOGGLE_AUTOSTART:

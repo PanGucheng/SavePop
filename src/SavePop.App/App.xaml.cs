@@ -5,6 +5,7 @@ using SavePop.Adapters.Office;
 using SavePop.App.Tray;
 using SavePop.App.UI;
 using SavePop.Core.Interfaces;
+using SavePop.Core.Localization;
 using SavePop.Core.Models;
 using SavePop.Core.Services;
 
@@ -46,6 +47,7 @@ public partial class App : System.Windows.Application
         _settingsStore = new SettingsStore();
         _autoStartManager = new RegistryAutoStartManager();
         _settings = _settingsStore.Load();
+        AppStrings.ApplyLanguage(_settings.Language);
 
         bool actualAutoStart = _autoStartManager.IsEnabled();
 
@@ -91,6 +93,7 @@ public partial class App : System.Windows.Application
         _trayController.CtrlCOverrideSelectionChanged += OnCtrlCOverrideSelectionChanged;
         _trayController.CompactIconModeChanged += OnCompactIconModeChanged;
         _trayController.CopyFeedbackAnimationChanged += OnCopyFeedbackAnimationChanged;
+        _trayController.LanguageModeChanged += OnLanguageModeChanged;
         _trayController.DisplayDurationChanged += OnDisplayDurationChanged;
         _trayController.AutoStartChanged += OnAutoStartChanged;
         _trayController.AboutRequested += OnAboutRequested;
@@ -180,7 +183,7 @@ public partial class App : System.Windows.Application
             }
             else if (result.IsSuccess)
             {
-                _popupWindow.ShowSuccessResult("已复制");
+                _popupWindow.ShowSuccessResult();
             }
             else
             {
@@ -233,6 +236,13 @@ public partial class App : System.Windows.Application
     {
         _settings = _settings with { CopyFeedbackAnimation = mode };
         _popupWindow?.SetCopyFeedbackAnimation(mode);
+        _settingsStore?.Save(_settings);
+    }
+
+    private void OnLanguageModeChanged(AppLanguageMode mode)
+    {
+        _settings = _settings with { Language = mode };
+        AppStrings.ApplyLanguage(mode);
         _settingsStore?.Save(_settings);
     }
 

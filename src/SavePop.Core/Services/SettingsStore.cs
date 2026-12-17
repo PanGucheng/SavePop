@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using SavePop.Core.Compat;
+using SavePop.Core.Localization;
 
 namespace SavePop.Core.Services;
 
@@ -21,6 +22,7 @@ public sealed record AppSettings
     public bool CtrlCOverrideSelection { get; init; } = true;
     public bool CompactIconMode { get; init; } = false;
     public CopyFeedbackAnimationMode CopyFeedbackAnimation { get; init; } = CopyFeedbackAnimationMode.RingSweep;
+    public AppLanguageMode Language { get; init; } = AppLanguageMode.Auto;
     public int DisplayDurationSeconds { get; init; } = 3;
     public bool AutoStart { get; init; } = false;
 
@@ -34,10 +36,15 @@ public sealed record AppSettings
             ? CopyFeedbackAnimation
             : CopyFeedbackAnimationMode.RingSweep;
 
+        AppLanguageMode lang = Enum.IsDefined(typeof(AppLanguageMode), Language)
+            ? Language
+            : AppLanguageMode.Auto;
+
         return this with
         {
             DisplayDurationSeconds = duration,
-            CopyFeedbackAnimation = anim
+            CopyFeedbackAnimation = anim,
+            Language = lang
         };
     }
 }
@@ -81,6 +88,7 @@ public sealed class SettingsStore
                 CtrlCOverrideSelection = ReadBool(json, "ctrlCOverrideSelection", defaults.CtrlCOverrideSelection),
                 CompactIconMode = ReadBool(json, "compactIconMode", defaults.CompactIconMode),
                 CopyFeedbackAnimation = (CopyFeedbackAnimationMode)ReadInt(json, "copyFeedbackAnimation", (int)defaults.CopyFeedbackAnimation),
+                Language = (AppLanguageMode)ReadInt(json, "language", (int)defaults.Language),
                 DisplayDurationSeconds = ReadInt(json, "displayDurationSeconds", defaults.DisplayDurationSeconds),
                 AutoStart = ReadBool(json, "autoStart", defaults.AutoStart)
             };
@@ -112,6 +120,7 @@ public sealed class SettingsStore
         sb.AppendLine($"  \"ctrlCOverrideSelection\": {(s.CtrlCOverrideSelection ? "true" : "false")},");
         sb.AppendLine($"  \"compactIconMode\": {(s.CompactIconMode ? "true" : "false")},");
         sb.AppendLine($"  \"copyFeedbackAnimation\": {(int)s.CopyFeedbackAnimation},");
+        sb.AppendLine($"  \"language\": {(int)s.Language},");
         sb.AppendLine($"  \"displayDurationSeconds\": {s.DisplayDurationSeconds},");
         sb.AppendLine($"  \"autoStart\": {(s.AutoStart ? "true" : "false")}");
         sb.AppendLine("}");

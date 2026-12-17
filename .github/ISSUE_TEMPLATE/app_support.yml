@@ -1,0 +1,23 @@
+name: 新软件适配申请 / App Support Request
+description: 希望 SavePop 支持新的桌面软件 / Request support for another desktop application
+labels: ["enhancement"]
+body:
+  - type: input
+    id: app_name
+    attributes:
+      label: 目标软件名称与版本 / Target Application & Version
+      placeholder: 例如 Adobe Acrobat / VS Code / Typora / 剪映等
+    validations:
+      required: true
+  - type: textarea
+    id: save_behavior
+    attributes:
+      label: 保存方式与使用场景 / Save Behavior & Use Case
+      placeholder: 按 Ctrl+S 是原地保存本地文件还是弹出另存为？是否支持多标签页？
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充信息（可选）/ Technical Details (Optional)
+      placeholder: 若了解该软件是否提供 COM / UIA / 命令行接口或窗口类名，欢迎补充

@@ -1,0 +1,25 @@
+name: Bug 反馈 / Bug Report
+description: 报告功能异常、闪退或兼容问题 / Report a bug or compatibility issue
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: SavePop 版本 / Version
+      placeholder: 例如 v1.4.0
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: 系统与办公软件版本 / OS & Target App
+      placeholder: 例如 Windows 11 24H2 / Office 2021 / WPS 12.1 / Edge
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤与现象 / Steps to Reproduce
+      placeholder: 请描述操作步骤、预期行为和实际表现
+    validations:
+      required: true

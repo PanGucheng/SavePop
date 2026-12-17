@@ -1,4 +1,5 @@
 using SavePop.Core.Interfaces;
+using SavePop.Core.Localization;
 using SavePop.Core.Models;
 
 namespace SavePop.Core.Services;
@@ -310,20 +311,20 @@ public sealed class SaveMonitorCoordinator : IDisposable
     {
         if (_disposed)
         {
-            return new ClipboardCopyResult(ClipboardCopyStatus.Error, "服务已停止");
+            return new ClipboardCopyResult(ClipboardCopyStatus.Error, AppStrings.MsgServiceStopped);
         }
 
         lock (_stateLock)
         {
             if (target.RequestId != _currentRequestId)
             {
-                return new ClipboardCopyResult(ClipboardCopyStatus.Error, "文档状态已失效");
+                return new ClipboardCopyResult(ClipboardCopyStatus.Error, AppStrings.MsgStateStale);
             }
         }
 
         if (!_queryService.IsWindowAlive(target.TopLevelWindowHandle))
         {
-            return new ClipboardCopyResult(ClipboardCopyStatus.Error, "原窗口已关闭");
+            return new ClipboardCopyResult(ClipboardCopyStatus.Error, AppStrings.MsgWindowClosed);
         }
 
         DocumentQueryResult freshResult;
@@ -333,12 +334,12 @@ public sealed class SaveMonitorCoordinator : IDisposable
         }
         catch (OperationCanceledException)
         {
-            return new ClipboardCopyResult(ClipboardCopyStatus.Error, "操作已取消");
+            return new ClipboardCopyResult(ClipboardCopyStatus.Error, AppStrings.MsgCancelled);
         }
 
         if (freshResult.Status != DocumentQueryStatus.Ok || freshResult.Snapshot is null)
         {
-            return new ClipboardCopyResult(ClipboardCopyStatus.Error, "无法确认文档状态");
+            return new ClipboardCopyResult(ClipboardCopyStatus.Error, AppStrings.MsgDocUnverified);
         }
 
         DocumentSnapshot fresh = freshResult.Snapshot;
@@ -347,12 +348,12 @@ public sealed class SaveMonitorCoordinator : IDisposable
             !LocalPathValidator.PathsEqual(fresh.FullName, target.FilePath) ||
             !string.Equals(fresh.DocumentIdentity, target.DocumentIdentity, StringComparison.Ordinal))
         {
-            return new ClipboardCopyResult(ClipboardCopyStatus.Error, "文档已切换");
+            return new ClipboardCopyResult(ClipboardCopyStatus.Error, AppStrings.MsgDocSwitched);
         }
 
         if (!fresh.IsSaved || fresh.IsBackgroundSaving)
         {
-            return new ClipboardCopyResult(ClipboardCopyStatus.Error, "文档尚未保存");
+            return new ClipboardCopyResult(ClipboardCopyStatus.Error, AppStrings.MsgDocUnsaved);
         }
 
         if (viaCtrlCShortcut)
@@ -382,12 +383,12 @@ public sealed class SaveMonitorCoordinator : IDisposable
         LocalFileCheckResult fileCheck = _fileReadabilityChecker(fresh.FullName);
         if (fileCheck.Status == LocalFileCheckStatus.NotFound)
         {
-            return new ClipboardCopyResult(ClipboardCopyStatus.FileNotFound, "文件已丢失");
+            return new ClipboardCopyResult(ClipboardCopyStatus.FileNotFound, AppStrings.MsgFileMissing);
         }
 
         if (!fileCheck.IsReadable)
         {
-            return new ClipboardCopyResult(ClipboardCopyStatus.FileUnreadable, "文件不可读");
+            return new ClipboardCopyResult(ClipboardCopyStatus.FileUnreadable, AppStrings.MsgFileUnreadable);
         }
 
         return _clipboardService.CopyFileToClipboard(fresh.FullName);

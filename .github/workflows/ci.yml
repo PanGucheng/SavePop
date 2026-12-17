@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore & Build Solution (Release)
+        run: dotnet build SavePop.slnx -c Release
+
+      - name: Run Unit Tests
+        run: dotnet test SavePop.slnx -c Release --no-build --filter "Category!=OfficeIntegration&Category!=WpsIntegration&Category!=EdgeIntegration" --verbosity normal
+
+      - name: Build Single-File SavePop.exe (.NET Framework 4.8)
+        shell: pwsh
+        run: ./scripts/publish.ps1
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SavePop-win-x64
+          path: dist/SavePop.exe
+          if-no-files-found: error
