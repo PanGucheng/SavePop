@@ -9,6 +9,7 @@ using SavePop.Core.Services;
 
 namespace SavePop.Core.Tests;
 
+[Collection("ClipboardExclusive")]
 [Trait("Category", "OfficeIntegration")]
 public class OfficeExcelAndPptP4IntegrationTests
 {
