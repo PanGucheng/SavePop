@@ -5,6 +5,7 @@ out/
 dist/
 publish/
 artifacts/
+_site/
 
 # Test outputs
 TestResults/

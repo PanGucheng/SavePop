@@ -10,12 +10,11 @@ on:
         description: "Release tag (e.g. v1.4.0)"
         required: true
 
-permissions:
-  contents: write
-
 jobs:
   release:
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -60,3 +59,11 @@ jobs:
           $lines -join "`n" | Set-Content -Path $notesFile -Encoding UTF8
 
           gh release create $tag "$exe#SavePop.exe" --title "SavePop $tag" --notes-file $notesFile --latest
+
+  deploy-pages:
+    needs: release
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

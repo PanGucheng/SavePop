@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SavePop — 按 Ctrl+S 保存文档后，顺手 Ctrl+C 直接粘贴文件</title>
+  <meta name="description" content="SavePop 是一款约 175 KB 的免费开源 Windows 效率小工具。在 Word / Excel / PowerPoint / WPS 与 Edge 本地 PDF 按 Ctrl+S 保存后，按 Ctrl+C 或单击浮窗即可将文件本身复制到剪贴板，直接 Ctrl+V 发给微信/QQ/钉钉/飞书或文件夹。" />
+  <meta name="theme-color" content="#2563EB" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="SavePop — 保存即复制，一步直达剪贴板" />
+  <meta property="og:description" content="按 Ctrl+S 保存完文档，再按 Ctrl+C 或单击浮窗把文件本身放进剪贴板。支持 Office、WPS、Edge 本地 PDF，约 175 KB 免费开源零联网。" />
+  <meta property="og:image" content="./assets/popup-preview.png" />
+  <link rel="icon" type="image/x-icon" href="./assets/savepop.ico" />
+  <link rel="icon" type="image/png" href="./assets/savepop-icon.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="bg-glow" aria-hidden="true"></div>
+
+  <!-- Top Navigation -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand" aria-label="SavePop Home">
+        <img src="./assets/savepop-icon.png" alt="SavePop" class="brand-icon" width="32" height="32" />
+        <span class="brand-name">SavePop</span>
+        <span class="version-pill" id="nav-version">v1.4.0</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#workflow" data-i18n="nav.workflow">工作流</a>
+        <a href="#features" data-i18n="nav.features">特性</a>
+        <a href="#preview" data-i18n="nav.preview">外观</a>
+        <a href="#faq" data-i18n="nav.faq">常见问题</a>
+      </nav>
+
+      <div class="header-actions">
+        <button type="button" class="icon-btn" id="lang-toggle" aria-label="Switch Language" title="切换语言 / Switch Language">
+          <span id="lang-label">EN</span>
+        </button>
+        <button type="button" class="icon-btn" id="theme-toggle" aria-label="Toggle Theme" title="切换深浅主题">
+          <svg class="icon-sun" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+        <a class="github-nav-btn" id="nav-github-link" href="https://github.com/PanGucheng/SavePop" target="_blank" rel="noopener noreferrer">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+            <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.11.78-.25.78-.55 0-.27-.01-1.16-.02-2.1-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11.02 11.02 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.23 2.75.11 3.04.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14 0 1.55-.01 2.79-.01 3.17 0 .31.21.67.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero Section -->
+    <section class="hero">
+      <div class="container hero-inner">
+        <div class="hero-badge">
+          <span class="badge-dot" aria-hidden="true"></span>
+          <span id="hero-badge-text" data-i18n="hero.badge">Windows 11 / 10 x64 · 免安装单文件 · MIT 免费开源</span>
+        </div>
+
+        <h1 class="hero-title" data-i18n-html="hero.title">
+          改完文档按 <kbd>Ctrl+S</kbd>，<br class="desktop-break" />顺手 <kbd>Ctrl+C</kbd> 直接粘贴文件
+        </h1>
+
+        <p class="hero-subtitle" data-i18n="hero.subtitle">
+          告别改完文件还要切回桌面层层翻文件夹的打断感。在 Word、Excel、PowerPoint、WPS 或 Edge 本地 PDF 中保存后，鼠标旁瞬时弹出浮窗，一键把文件本身放入剪贴板，去微信、QQ、钉钉、飞书或任意文件夹 Ctrl+V 即可发送。
+        </p>
+
+        <div class="hero-cta-group">
+          <a id="primary-download-btn" class="btn btn-primary" href="https://github.com/PanGucheng/SavePop/releases/latest/download/SavePop.exe" download="SavePop.exe">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            <span class="btn-text-wrap">
+              <strong data-i18n="hero.downloadBtn">免费下载 SavePop.exe</strong>
+              <small id="download-meta">v1.4.0 · 约 175 KB</small>
+            </span>
+          </a>
+
+          <a id="mirror-download-btn" class="btn btn-secondary hidden" href="#" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3v12"></path>
+              <path d="m7 10 5 5 5-5"></path>
+              <path d="M5 20h14"></path>
+            </svg>
+            <span id="mirror-btn-label">国内备用下载</span>
+          </a>
+
+          <a id="bilibili-btn" class="btn btn-secondary hidden" href="#" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="6 4 20 12 6 20 6 4"></polygon>
+            </svg>
+            <span id="bilibili-btn-label">观看 B 站演示视频</span>
+          </a>
+
+          <a id="github-release-btn" class="btn btn-ghost" href="https://github.com/PanGucheng/SavePop/releases/latest" target="_blank" rel="noopener noreferrer">
+            <span data-i18n="hero.releasesBtn">GitHub Releases</span>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M7 17 17 7"></path>
+              <path d="M7 7h10v10"></path>
+            </svg>
+          </a>
+        </div>
+
+        <div class="hero-submeta">
+          <span data-i18n="hero.req">无需安装运行库（系统内置 .NET 4.8）</span>
+          <span class="dot-sep" aria-hidden="true">·</span>
+          <span data-i18n="hero.offline">0 联网 · 0 遥测</span>
+          <span class="dot-sep" aria-hidden="true">·</span>
+          <button type="button" class="inline-link-btn" id="sha-toggle-btn" aria-expanded="false" aria-controls="sha-box" data-i18n="hero.shaToggle">
+            查看 SHA-256 校验
+          </button>
+        </div>
+
+        <div id="sha-box" class="sha-box hidden">
+          <span class="sha-label">SHA-256</span>
+          <code id="sha-value" class="sha-code" data-i18n="hero.shaFallback">请以 GitHub Release 发布页校验值为准</code>
+          <button type="button" id="sha-copy-btn" class="sha-copy-btn hidden" data-i18n="hero.copy">复制</button>
+        </div>
+
+        <!-- Demo Video / GIF Frame -->
+        <div class="showcase-shell">
+          <div class="showcase-topbar">
+            <div class="window-dots" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </div>
+            <span class="showcase-title" data-i18n="hero.demoCaption">SavePop 完整流程演示：Ctrl+S 保存 → Ctrl+C / 点击复制 → Ctrl+V 发送文件</span>
+            <button type="button" class="playback-btn" id="demo-play-toggle" aria-label="Pause or play demo video">
+              <span id="demo-play-label" data-i18n="hero.pause">暂停</span>
+            </button>
+          </div>
+          <div class="showcase-media">
+            <video id="demo-video" autoplay loop muted playsinline preload="auto" poster="./assets/demo.gif">
+              <source src="./assets/demo.mp4" type="video/mp4" />
+              <img src="./assets/demo.gif" alt="SavePop 操作演示" />
+            </video>
+            <img id="demo-gif-fallback" class="hidden" src="./assets/demo.gif" alt="SavePop 操作演示" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3-Step Workflow + Interactive Mini-Demo -->
+    <section id="workflow" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-eyebrow" data-i18n="workflow.eyebrow">极简连招</span>
+          <h2 class="section-title" data-i18n="workflow.title">把 5 步翻文件夹，压缩成一个肌肉记忆</h2>
+          <p class="section-desc" data-i18n="workflow.desc">不改变你原本的任何保存习惯，也不用背新快捷键。文件以 Windows 原生 CF_HDROP 格式写入剪贴板，与资源管理器 Ctrl+C 完全一致。</p>
+        </div>
+
+        <div class="steps-grid">
+          <article class="step-card">
+            <div class="step-num">01</div>
+            <div class="step-keys"><kbd>Ctrl</kbd> + <kbd>S</kbd></div>
+            <h3 data-i18n="workflow.step1Title">正常保存文档</h3>
+            <p data-i18n="workflow.step1Desc">在受支持的办公软件中编辑完直接按 Ctrl+S。若是新建文档首次另存为，SavePop 会静默等你保存完毕再弹出。</p>
+          </article>
+
+          <article class="step-card">
+            <div class="step-num">02</div>
+            <div class="step-keys"><kbd>Ctrl</kbd> + <kbd>C</kbd> <span class="or-text" data-i18n="workflow.or">或</span> <span class="click-pill" data-i18n="workflow.click">单击浮窗</span></div>
+            <h3 data-i18n="workflow.step2Title">复制文件本身</h3>
+            <p data-i18n="workflow.step2Desc">保存确认后，鼠标右下方瞬时弹出不抢焦点的「复制文件」浮窗。顺手再按 Ctrl+C 或轻点一下即可完成复制。</p>
+          </article>
+
+          <article class="step-card">
+            <div class="step-num">03</div>
+            <div class="step-keys"><kbd>Ctrl</kbd> + <kbd>V</kbd></div>
+            <h3 data-i18n="workflow.step3Title">直接粘贴发送</h3>
+            <p data-i18n="workflow.step3Desc">切到微信、QQ、钉钉、飞书、Teams、邮件或任意文件夹按下 Ctrl+V，文件本体立刻发出或拷贝到位。</p>
+          </article>
+        </div>
+
+        <!-- Interactive Live Popup Playground -->
+        <div class="playground-card">
+          <div class="playground-info">
+            <span class="playground-tag" data-i18n="playground.tag">在线体验浮窗动效</span>
+            <h3 data-i18n="playground.title">点一下试试真实的 SavePop 浮窗反馈</h3>
+            <p data-i18n="playground.desc">还原桌面端 1:1 比例圆角浮窗与「轻环绘勾」成功动画，支持切换小图标模式。</p>
+            <div class="playground-controls">
+              <button type="button" class="btn btn-primary btn-sm" id="sim-save-btn">
+                <span data-i18n="playground.simSave">模拟 Ctrl+S 保存</span>
+              </button>
+              <label class="switch-label">
+                <input type="checkbox" id="sim-compact-toggle" />
+                <span class="switch-track" aria-hidden="true"></span>
+                <span data-i18n="playground.compactMode">小图标模式 (36×36)</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="playground-stage" aria-live="polite">
+            <div class="stage-doc-bar">
+              <span class="doc-pill" data-i18n="playground.docName">Q4_项目汇报_终版.docx</span>
+              <span class="doc-status" id="sim-doc-status" data-i18n="playground.statusReady">已修改，等待保存…</span>
+            </div>
+
+            <div class="stage-canvas">
+              <button type="button" id="live-popup-btn" class="savepop-popup" aria-label="Copy file demo button">
+                <!-- Default copy icon -->
+                <svg class="sp-icon sp-copy" viewBox="0 0 15 15" width="15" height="15" fill="none" aria-hidden="true">
+                  <path d="M5,2.5 H11.5 A1.5,1.5 0 0 1 13,4 V10.5 M3.5,5 H9.5 A1.5,1.5 0 0 1 11,6.5 V12 A1.5,1.5 0 0 1 9.5,13.5 H3.5 A1.5,1.5 0 0 1 2,12 V6.5 A1.5,1.5 0 0 1 3.5,5 Z" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+
+                <!-- Signature ring sweep + checkmark draw-in -->
+                <svg class="sp-icon sp-ring-check" viewBox="0 0 20 20" width="20" height="20" fill="none" aria-hidden="true">
+                  <circle class="sp-ring-track" cx="10" cy="10" r="8.5" stroke-width="1.45" />
+                  <circle class="sp-ring-sweep" cx="10" cy="10" r="8.5" stroke-width="1.45" stroke-linecap="round" />
+                  <path class="sp-check-draw" d="M6.1,10.1 L8.7,12.6 L13.9,7.1" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+
+                <span class="sp-label" id="live-popup-label" data-i18n="playground.copyBtn">复制文件</span>
+              </button>
+              <p class="stage-hint" id="sim-hint" data-i18n="playground.hint">点击上方浮窗按钮体验「轻环绘勾」反馈</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Features & Metrics Bento -->
+    <section id="features" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-eyebrow" data-i18n="features.eyebrow">为真实办公环境打磨</span>
+          <h2 class="section-title" data-i18n="features.title">轻量到几乎无感，严谨到绝不发错</h2>
+        </div>
+
+        <!-- Metrics Bar -->
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <strong class="metric-val" id="metric-size">~175 KB</strong>
+            <span class="metric-label" data-i18n="metrics.size">独立单文件，零多余 DLL</span>
+          </div>
+          <div class="metric-card">
+            <strong class="metric-val">6.4 MB</strong>
+            <span class="metric-label" data-i18n="metrics.ram">空闲常驻内存实测</span>
+          </div>
+          <div class="metric-card">
+            <strong class="metric-val">&lt; 0.02%</strong>
+            <span class="metric-label" data-i18n="metrics.cpu">空闲 CPU 占用</span>
+          </div>
+          <div class="metric-card">
+            <strong class="metric-val">0</strong>
+            <span class="metric-label" data-i18n="metrics.network">联网请求 / 遥测 / 按键记录</span>
+          </div>
+        </div>
+
+        <!-- Feature Bento Grid -->
+        <div class="bento-grid">
+          <article class="bento-card bento-wide">
+            <div class="bento-icon blue">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="3" width="8" height="8" rx="2"></rect>
+                <rect x="13" y="3" width="8" height="8" rx="2"></rect>
+                <rect x="3" y="13" width="8" height="8" rx="2"></rect>
+                <rect x="13" y="13" width="8" height="8" rx="2"></rect>
+              </svg>
+            </div>
+            <h3 data-i18n="features.appsTitle">覆盖主流本地办公软件</h3>
+            <p data-i18n="features.appsDesc">无需安装任何插件，不修改办公软件配置，开箱即用。</p>
+            <div class="app-chips">
+              <span class="app-chip">Microsoft Word</span>
+              <span class="app-chip">Microsoft Excel</span>
+              <span class="app-chip">Microsoft PowerPoint</span>
+              <span class="app-chip" data-i18n="features.wpsChip">WPS 文字 / 表格 / 演示（多标签 & 整合模式）</span>
+              <span class="app-chip" data-i18n="features.edgeChip">Microsoft Edge 本地 PDF</span>
+            </div>
+          </article>
+
+          <article class="bento-card">
+            <div class="bento-icon green">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                <path d="m9 12 2 2 4-4"></path>
+              </svg>
+            </div>
+            <h3 data-i18n="features.accuracyTitle">绝不猜路径，绝不发错同名旧版</h3>
+            <p data-i18n="features.accuracyDesc">通过独立 STA 线程调用 Windows 原生 COM (OBJID_NATIVEOM) 与 Edge UI Automation 读取真实文件路径，绝不靠窗口标题或最近记录猜测；复制前二次核对窗口、文档身份与本地可读性。</p>
+          </article>
+
+          <article class="bento-card">
+            <div class="bento-icon slate">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"></path>
+              </svg>
+            </div>
+            <h3 data-i18n="features.uxTitle">极速弹出、绝不抢焦点</h3>
+            <p data-i18n="features.uxDesc">瞬时弹出与 25 ms 轻淡出，不打断打字焦点；悬停自动暂停倒计时，点击外部、按 Esc、继续打字或切换窗口立即隐去。还可选「有选区时放行原软件文本复制」。</p>
+          </article>
+
+          <article class="bento-card bento-wide">
+            <div class="bento-icon indigo">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="4" y="4" width="16" height="16" rx="3"></rect>
+                <path d="M9 9h6v6H9z"></path>
+              </svg>
+            </div>
+            <h3 data-i18n="features.nativeTitle">纯原生 Win32 托盘，离线绿色免安装</h3>
+            <p data-i18n="features.nativeDesc">直接依托 Windows 10 / 11 内置的 .NET Framework 4.8，双击即运行、零临时解压、资源管理器重启自动恢复托盘图标；默认零配置文件落盘，可选当前用户开机自启，无需管理员权限。</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Visual Preview Section -->
+    <section id="preview" class="section">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-eyebrow" data-i18n="preview.eyebrow">克制优雅的原生观感</span>
+          <h2 class="section-title" data-i18n="preview.title">自适应深浅主题、高 DPI 与紧凑小图标模式</h2>
+          <p class="section-desc" data-i18n="preview.desc">右键系统托盘中的 SavePop 蓝色图标，即可在原生 Windows 11 菜单中随时调整弹窗时长、小图标模式、复制反馈动画与中英语言。</p>
+        </div>
+
+        <div class="preview-frame">
+          <img src="./assets/popup-preview.png" alt="SavePop 浮窗外观预览（浅色/深色主题，常规模式/小图标模式）" loading="lazy" />
+        </div>
+
+        <div class="tray-highlights">
+          <div class="tray-item">
+            <strong data-i18n="preview.t1Title">键盘流自由定制</strong>
+            <span data-i18n="preview.t1Desc">自由开关弹窗期 Ctrl+C 复制及有选区时的行为</span>
+          </div>
+          <div class="tray-item">
+            <strong data-i18n="preview.t2Title">三档反馈动画</strong>
+            <span data-i18n="preview.t2Desc">轻环绘勾 / 轻盈浮现 / 关闭，按需选择</span>
+          </div>
+          <div class="tray-item">
+            <strong data-i18n="preview.t3Title">中英双语切换</strong>
+            <span data-i18n="preview.t3Desc">默认跟随系统语言，托盘内实时切换无需重启</span>
+          </div>
+          <div class="tray-item">
+            <strong data-i18n="preview.t4Title">多屏边界翻转</strong>
+            <span data-i18n="preview.t4Desc">自动适配高分屏缩放与屏幕边缘，永不裁切</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ Section -->
+    <section id="faq" class="section section-alt">
+      <div class="container faq-container">
+        <div class="section-head">
+          <span class="section-eyebrow" data-i18n="faq.eyebrow">下载与使用答疑</span>
+          <h2 class="section-title" data-i18n="faq.title">常见问题</h2>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary data-i18n="faq.q1">首次双击运行提示 Windows Defender SmartScreen「已保护你的电脑」怎么办？</summary>
+            <div class="faq-body" data-i18n-html="faq.a1">
+              <p>由于 SavePop 是个人免费开源工具，未购买昂贵的商业代码签名证书，新下载首次运行时 Windows SmartScreen 可能会提示「未知发布者」。</p>
+              <ul>
+                <li><strong>方法一</strong>：在蓝色提示窗中点击<strong>「更多信息」</strong>→ 点击<strong>「仍要运行」</strong>即可永久放行。</li>
+                <li><strong>方法二</strong>：右键点击 <code>SavePop.exe</code> →<strong>「属性」</strong>→ 勾选底部的<strong>「解除锁定」</strong>后确定。</li>
+              </ul>
+              <p>所有正式版均由 GitHub Actions 从公开源码自动透明构建，你也可以核对本页顶部显示的 <code>SHA-256</code> 校验值。</p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary data-i18n="faq.q2">为什么程序只有 ~175 KB？需要额外装运行库吗？</summary>
+            <div class="faq-body" data-i18n-html="faq.a2">
+              <p><strong>不需要。</strong>SavePop 基于 Windows 10 和 Windows 11 系统原生自带的 <code>.NET Framework 4.8</code>（x64）编译，直接复用系统组件，因此既不需要下载几十 MB 的运行库，也不会在临时目录解压多余文件。</p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary data-i18n="faq.q3">软件安全吗？会联网、读取文档内容或记录我的按键吗？</summary>
+            <div class="faq-body" data-i18n-html="faq.a3">
+              <p><strong>100% 离线、零遥测、零按键记录。</strong></p>
+              <p>SavePop 在运行期间不会发起任何网络请求，不读取你的文档正文内容（仅查询文档保存路径），也不存储或输出任何键盘输入。全部源码以 MIT 协议公开在 GitHub，欢迎随时审计或自行编译。</p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary data-i18n="faq.q4">为什么有些时候按 Ctrl+S 不会弹出浮窗？</summary>
+            <div class="faq-body" data-i18n-html="faq.a4">
+              <p>SavePop 为防止误弹做了严格过滤，以下情况不会触发弹窗：</p>
+              <ul>
+                <li>当前软件不在支持列表内（目前支持 Word / Excel / PowerPoint / WPS 全套件 / Edge 本地 PDF）；</li>
+                <li>新建文档弹出「另存为」后被取消，或保存尚未真正完成；</li>
+                <li>文档仅位于纯网页/在线云端路径（例如 <code>https://...</code>）而无本地实体文件，或正在编辑 Edge 地址栏；</li>
+                <li>软件后台自动保存（SavePop 仅响应你主动按下的 <code>Ctrl+S</code>）。</li>
+              </ul>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary data-i18n="faq.q5">绿色免安装，以后不想用了怎么彻底卸载？</summary>
+            <div class="faq-body" data-i18n-html="faq.a5">
+              <p>在系统托盘右键 SavePop 图标，若曾开启「开机自动启动」请先取消勾选，再点击「退出」，然后直接删除 <code>SavePop.exe</code> 即可。如果修改过托盘配置，可顺手删除 <code>%LocalAppData%\SavePop\settings.json</code>，不会残留任何系统垃圾。</p>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom Download CTA -->
+    <section class="section bottom-cta-section">
+      <div class="container">
+        <div class="bottom-cta-card">
+          <img src="./assets/savepop-icon.png" alt="SavePop" width="56" height="56" class="bottom-cta-icon" />
+          <h2 data-i18n="bottomCta.title">现在就把「翻文件夹」从日常工作流里删掉</h2>
+          <p data-i18n="bottomCta.desc">单文件双击即用，完全免费开源，随时可退。</p>
+          <div class="bottom-cta-actions">
+            <a id="bottom-download-btn" class="btn btn-primary" href="https://github.com/PanGucheng/SavePop/releases/latest/download/SavePop.exe" download="SavePop.exe">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              <span data-i18n="bottomCta.downloadBtn">下载 SavePop.exe</span>
+            </a>
+            <a class="btn btn-secondary" href="https://github.com/PanGucheng/SavePop/issues" target="_blank" rel="noopener noreferrer" data-i18n="bottomCta.feedbackBtn">
+              提建议 / 适配新软件
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-author">
+        <img src="./assets/cider-avatar.jpg" alt="Cider" class="author-avatar" width="38" height="38" loading="lazy" />
+        <div>
+          <div class="author-line">
+            <span data-i18n="footer.madeBy">由</span>
+            <a href="https://github.com/PanGucheng" target="_blank" rel="noopener noreferrer"><strong>Cider (@PanGucheng)</strong></a>
+            <span data-i18n="footer.openSource">开源维护 · MIT License</span>
+          </div>
+          <div class="footer-note" data-i18n="footer.note">完全离线 · 无商业广告 · 源码透明可审计</div>
+        </div>
+      </div>
+
+      <div class="footer-links">
+        <a href="https://github.com/PanGucheng/SavePop" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/PanGucheng/SavePop/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+        <a href="https://github.com/PanGucheng/SavePop/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer" data-i18n="footer.changelog">更新日志</a>
+        <a href="https://github.com/PanGucheng/SavePop/blob/main/docs/USAGE.md" target="_blank" rel="noopener noreferrer" data-i18n="footer.docs">使用文档</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./config.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

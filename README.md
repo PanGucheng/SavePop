@@ -5,7 +5,7 @@
 <h1 align="center">SavePop</h1>
 
 <p align="center">
-  <strong>简体中文</strong> · <a href="README_EN.md">English</a>
+  <strong>简体中文</strong> · <a href="README_EN.md">English</a> · <a href="https://pangucheng.github.io/SavePop/">官网与下载页</a>
 </p>
 
 <p align="center">
@@ -62,7 +62,7 @@
 ## 使用指南
 
 ### 1. 下载与启动
-1. 前往 [Releases](https://github.com/PanGucheng/SavePop/releases/latest) 下载单文件 **`SavePop.exe`**（仅约 `170 KB`，无需安装、无需额外下载运行库）。
+1. 前往 [官网下载页](https://pangucheng.github.io/SavePop/) 或 [GitHub Releases](https://github.com/PanGucheng/SavePop/releases/latest) 下载单文件 **`SavePop.exe`**（仅约 `175 KB`，无需安装、无需额外下载运行库）。
 2. 双击运行，程序无主窗口，自动驻留在系统托盘区（单实例运行，重复双击不会多开）。
    > **首次运行提示**：由于个人开源工具未购买商业代码签名证书，新下载首次双击时 Windows Defender SmartScreen 可能会提示「未知发布者」。点击 **「更多信息」→「仍要运行」**（或在文件右键 **属性 → 勾选「解除锁定」**）即可正常放行。所有 Release 均由 [GitHub Actions](.github/workflows/release.yml) 从本仓库公开源码自动构建。
 

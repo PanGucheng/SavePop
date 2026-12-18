@@ -1,0 +1,123 @@
+name: Deploy Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "assets/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Assemble Static Site & Sync Latest Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          rm -rf _site
+          mkdir -p _site/assets _site/downloads
+          cp -r site/. _site/
+
+          for f in savepop-icon.png savepop.ico demo.gif demo.mp4 popup-preview.png cider-avatar.jpg; do
+            if [ -f "assets/$f" ]; then
+              cp "assets/$f" "_site/assets/$f"
+            fi
+          done
+
+          touch _site/.nojekyll
+
+          TAG=""
+          RELEASE_URL="https://github.com/${REPO}/releases/latest"
+          RELEASE_DL_URL="https://github.com/${REPO}/releases/latest/download/SavePop.exe"
+          SAME_ORIGIN="false"
+          SIZE_KB="175"
+          SHA256=""
+
+          if RELEASE_JSON=$(gh release view --repo "$REPO" --json tagName,url 2>/dev/null); then
+            TAG=$(echo "$RELEASE_JSON" | jq -r '.tagName // empty')
+            URL_VAL=$(echo "$RELEASE_JSON" | jq -r '.url // empty')
+            if [ -n "$URL_VAL" ]; then
+              RELEASE_URL="$URL_VAL"
+            fi
+          fi
+
+          if [ -n "$TAG" ]; then
+            if gh release download "$TAG" --repo "$REPO" --pattern "SavePop.exe" --dir _site/downloads --clobber 2>/dev/null; then
+              if [ -f "_site/downloads/SavePop.exe" ]; then
+                BYTES=$(wc -c < "_site/downloads/SavePop.exe")
+                SIZE_KB=$(awk -v b="$BYTES" 'BEGIN { printf "%.1f", b / 1024 }')
+                SHA256=$(sha256sum "_site/downloads/SavePop.exe" | awk '{ print toupper($1) }')
+                SAME_ORIGIN="true"
+                RELEASE_DL_URL="https://github.com/${REPO}/releases/download/${TAG}/SavePop.exe"
+              fi
+            fi
+          fi
+
+          if [ -z "$TAG" ]; then
+            CSPROJ_VER=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/SavePop.App/SavePop.App.csproj | head -n 1 || true)
+            if [ -n "$CSPROJ_VER" ]; then
+              TAG="v${CSPROJ_VER}"
+            else
+              TAG="v1.4.0"
+            fi
+          fi
+
+          jq -n \
+            --arg version "$TAG" \
+            --argjson sizeKB "$SIZE_KB" \
+            --arg sha256 "$SHA256" \
+            --argjson sameOriginDownload "$SAME_ORIGIN" \
+            --arg downloadPath "./downloads/SavePop.exe" \
+            --arg releaseUrl "$RELEASE_URL" \
+            --arg releaseDownloadUrl "$RELEASE_DL_URL" \
+            '{
+              version: $version,
+              sizeKB: $sizeKB,
+              sha256: $sha256,
+              sameOriginDownload: $sameOriginDownload,
+              downloadPath: $downloadPath,
+              releaseUrl: $releaseUrl,
+              releaseDownloadUrl: $releaseDownloadUrl
+            }' > _site/version.json
+
+          echo "Generated _site/version.json:"
+          cat _site/version.json
+
+      - name: Upload Pages Artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

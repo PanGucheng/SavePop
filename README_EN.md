@@ -5,7 +5,7 @@
 <h1 align="center">SavePop</h1>
 
 <p align="center">
-  <a href="README.md">简体中文</a> · <strong>English</strong>
+  <a href="README.md">简体中文</a> · <strong>English</strong> · <a href="https://pangucheng.github.io/SavePop/">Website & Download</a>
 </p>
 
 <p align="center">
@@ -83,7 +83,7 @@ It places the **actual file** onto the Windows clipboard (`CF_HDROP` + `DROPEFFE
 
 ## Quick Start
 
-1. Download **`SavePop.exe`** from [Releases](https://github.com/PanGucheng/SavePop/releases/latest).
+1. Download **`SavePop.exe`** from the [official landing page](https://pangucheng.github.io/SavePop/) or [GitHub Releases](https://github.com/PanGucheng/SavePop/releases/latest).
 2. Double-click to run — it resides quietly in the system tray (single instance, no main window).
    > **SmartScreen note**: Because this is an unsigned open-source indie utility, Windows Defender SmartScreen may show "Unknown publisher" on first launch. Click **More info → Run anyway** (or right-click `SavePop.exe` → **Properties** → check **Unblock**). All official releases are built transparently from this repository via [GitHub Actions](.github/workflows/release.yml).
 3. Press `Ctrl+S` in any supported app, then press `Ctrl+C` or click **Copy File**, and paste (`Ctrl+V`) into any folder or chat window.
